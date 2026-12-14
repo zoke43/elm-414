@@ -1,0 +1,3723 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>414 ELM: LIGHTS OUT // Ultra-Cool Chromebook Horror</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Special+Elite&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #030304;
+            font-family: 'Share Tech Mono', monospace;
+            color: #e4e4e7;
+        }
+        /* Retro PS1/VHS pixelated upscaling: tiny GPU buffer, huge scary atmosphere */
+        #game-canvas {
+            position: fixed;
+            inset: 0;
+            width: 100vw !important;
+            height: 100vh !important;
+            display: block;
+            z-index: 1;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+        }
+        /* Lightweight CSS-only CRT scanlines + vignette */
+        .crt-overlay {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 5;
+            background:
+                linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.22) 50%),
+                radial-gradient(circle at center, transparent 58%, rgba(0, 0, 0, 0.82) 100%);
+            background-size: 100% 4px, 100% 100%;
+        }
+        #blood-vignette {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 6;
+            opacity: 0;
+            box-shadow: inset 0 0 130px 60px rgba(185, 12, 12, 0.95);
+            transition: opacity 0.15s ease;
+        }
+        #sanity-glitch {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 8;
+            opacity: 0;
+            background: radial-gradient(circle, rgba(220,38,38,0.18) 0%, rgba(0,0,0,0.92) 100%);
+            mix-blend-mode: hard-light;
+            transition: opacity 0.08s ease;
+        }
+        #hide-vignette {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 7;
+            opacity: 0;
+            background: repeating-linear-gradient(
+                90deg,
+                rgba(0,0,0,0.92) 0px,
+                rgba(0,0,0,0.92) 16px,
+                transparent 16px,
+                transparent 30px
+            );
+            transition: opacity 0.2s ease;
+        }
+        .horror-title {
+            font-family: 'Special Elite', cursive;
+            text-shadow: 0 0 14px rgba(220, 38, 38, 0.7);
+        }
+        .interactive-btn {
+            cursor: pointer;
+            pointer-events: auto;
+            transition: transform 0.12s ease, background-color 0.15s ease;
+        }
+        .interactive-btn:active {
+            transform: scale(0.96);
+        }
+        @keyframes pulseAlert {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.45; }
+        }
+        .chase-alert {
+            animation: pulseAlert 0.45s infinite;
+        }
+        @keyframes scareShake {
+            0% { transform: translate(0, 0) scale(1.0) rotate(0deg); }
+            15% { transform: translate(-24px, 18px) scale(1.32) rotate(-4deg); }
+            30% { transform: translate(26px, -22px) scale(1.48) rotate(5deg); }
+            45% { transform: translate(-20px, -16px) scale(1.42) rotate(-3deg); }
+            60% { transform: translate(22px, 24px) scale(1.58) rotate(4deg); }
+            75% { transform: translate(-18px, 12px) scale(1.52) rotate(-5deg); }
+            90% { transform: translate(16px, -18px) scale(1.62) rotate(3deg); }
+            100% { transform: translate(0, 0) scale(1.55) rotate(0deg); }
+        }
+        .jumpscare-active {
+            animation: scareShake 0.055s infinite;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="game-canvas"></canvas>
+    <div class="crt-overlay"></div>
+    <div id="blood-vignette"></div>
+    <div id="sanity-glitch"></div>
+    <div id="hide-vignette"></div>
+
+    <!-- FULL-SCREEN JUMPSCARE OVERLAY -->
+    <div id="jumpscare-overlay" class="fixed inset-0 z-40 hidden items-center justify-center bg-black pointer-events-none overflow-hidden">
+        <div id="jumpscare-flash" class="absolute inset-0 bg-red-600/60"></div>
+        <svg id="jumpscare-svg" viewBox="0 0 300 300" class="w-full h-full max-w-3xl max-h-3xl jumpscare-active">
+            <!-- Twisted Antlers -->
+            <path d="M85 65 L52 12 L72 48 L40 35 L78 78" fill="none" stroke="#a1a1aa" stroke-width="6" stroke-linecap="round"/>
+            <path d="M215 65 L248 12 L228 48 L260 35 L222 78" fill="none" stroke="#a1a1aa" stroke-width="6" stroke-linecap="round"/>
+            <!-- Gaunt Rotting Skull -->
+            <ellipse cx="150" cy="148" rx="96" ry="132" fill="#71717a" stroke="#09090b" stroke-width="8"/>
+            <ellipse cx="150" cy="165" rx="80" ry="112" fill="#3f3f46" opacity="0.65"/>
+            <!-- Hollow Bleeding Eye Sockets -->
+            <ellipse cx="108" cy="112" rx="30" ry="34" fill="#030303"/>
+            <ellipse cx="192" cy="112" rx="30" ry="34" fill="#030303"/>
+            <!-- Blood Tears -->
+            <path d="M100 144 L96 196 M116 144 L118 184 M184 144 L182 184 M200 144 L204 198" stroke="#991b1b" stroke-width="5" stroke-linecap="round"/>
+            <!-- Piercing Pinpoint Pupils -->
+            <circle cx="108" cy="112" r="9" fill="#ff0000"/>
+            <circle cx="192" cy="112" r="9" fill="#ff0000"/>
+            <circle cx="108" cy="112" r="3" fill="#ffffff"/>
+            <circle cx="192" cy="112" r="3" fill="#ffffff"/>
+            <!-- Unhinged Screaming Maw -->
+            <path d="M92 172 Q150 152 208 172 Q222 272 150 286 Q78 272 92 172 Z" fill="#050505" stroke="#450a0a" stroke-width="6"/>
+            <ellipse cx="150" cy="222" rx="38" ry="48" fill="#450a0a" opacity="0.6"/>
+            <!-- Razor-Sharp Jagged Teeth -->
+            <path d="M102 172 L112 204 L122 170 L134 208 L146 168 L158 208 L170 170 L182 204 L194 172" fill="#e5e7eb" stroke="#18181b" stroke-width="2"/>
+            <path d="M106 266 L116 232 L128 270 L140 230 L152 272 L164 230 L176 270 L188 232 L196 266" fill="#e5e7eb" stroke="#18181b" stroke-width="2"/>
+            <!-- Reach-Out Claws -->
+            <path d="M12 295 L48 215 L62 248 M28 295 L64 205 L76 244" fill="none" stroke="#52525b" stroke-width="8" stroke-linecap="round"/>
+            <path d="M288 295 L252 215 L238 248 M272 295 L236 205 L224 244" fill="none" stroke="#52525b" stroke-width="8" stroke-linecap="round"/>
+        </svg>
+    </div>
+
+    <!-- IN-GAME HUD -->
+    <div id="hud" class="fixed inset-0 z-10 pointer-events-none hidden flex-col justify-between p-3 sm:p-5">
+        <!-- Top Bar -->
+        <div class="flex justify-between items-start gap-2">
+            <div class="bg-black/75 border border-zinc-800 rounded-lg px-3 py-2 backdrop-blur-sm">
+                <div class="flex items-center gap-2 text-xs text-red-400 tracking-widest">
+                    <span class="w-2 h-2 rounded-full bg-red-500 animate-ping"></span>
+                    <span>414 ELM ST // 02:14 AM</span>
+                </div>
+                <div id="objective-text" class="text-xs sm:text-sm text-amber-200 mt-1">
+                    OBJECTIVE: FIND 4 DOOR BATTERIES (0/4)
+                </div>
+                <div id="fps-display" class="text-[10px] text-emerald-400 mt-0.5">
+                    ECO 24 FPS (360x202) // ULTRA-COOL
+                </div>
+            </div>
+
+            <!-- Monster Status + Pause -->
+            <div class="flex flex-col items-end gap-1.5">
+                <div id="squid-light-badge" class="hidden px-4 py-1.5 rounded-lg text-sm font-bold tracking-widest border-2 shadow-lg">
+                    GREEN LIGHT
+                </div>
+                <div id="mp-hud-badge" class="hidden bg-sky-950/90 border border-sky-500 text-sky-200 px-3 py-1 rounded-lg text-xs font-bold tracking-widest">
+                    ROOM: <span id="mp-room-label">SOLO</span> (<span id="mp-count-label">1</span>P)
+                </div>
+                <div id="owner-hud-badge" class="hidden bg-amber-950/90 border border-amber-500 text-amber-200 px-3 py-1 rounded-lg text-xs font-bold tracking-widest">
+                    👑 OWNER: ZOKE [O]
+                </div>
+                <div id="chase-badge" class="hidden bg-red-950/90 border border-red-500 text-red-200 px-3 py-1 rounded-lg text-xs font-bold tracking-widest chase-alert">
+                    IT SEES YOU! HIDE!
+                </div>
+                <div id="hiding-badge" class="hidden bg-emerald-950/90 border border-emerald-500 text-emerald-200 px-3 py-1 rounded-lg text-xs font-bold tracking-widest">
+                    HIDDEN [E] TO EXIT
+                </div>
+                <div class="flex gap-1.5">
+                    <button id="owner-panel-btn" class="hidden interactive-btn bg-amber-900/85 hover:bg-amber-800 border border-amber-500 text-amber-100 px-2.5 py-1.5 rounded-lg text-xs font-bold">
+                        👑 OWNER
+                    </button>
+                    <button id="pause-btn" class="interactive-btn bg-black/75 hover:bg-zinc-900 border border-zinc-700 text-zinc-200 px-3 py-1.5 rounded-lg text-xs">
+                        [P] PAUSE
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Center Interaction Prompt & Subtitles -->
+        <div class="flex flex-col items-center gap-2 my-auto">
+            <div id="interact-prompt" class="hidden bg-black/85 border border-amber-500/80 text-amber-200 px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold tracking-wider shadow-lg">
+                [E] INTERACT
+            </div>
+            <div id="subtitle-box" style="opacity: 0; transition: opacity 0.25s ease;" class="bg-black/80 border border-zinc-700 text-zinc-100 px-4 py-1.5 rounded-lg text-xs text-center max-w-md">
+            </div>
+        </div>
+
+        <!-- Bottom Status Bars -->
+        <div class="flex flex-col sm:flex-row justify-between items-stretch sm:items-end gap-2">
+            <div class="bg-black/75 border border-zinc-800 rounded-lg p-2.5 backdrop-blur-sm w-full sm:w-64 space-y-1.5">
+                <div>
+                    <div class="flex justify-between text-[11px] text-amber-300">
+                        <span>FLASHLIGHT [F]</span>
+                        <span id="battery-pct">100%</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-zinc-900 rounded overflow-hidden mt-0.5">
+                        <div id="battery-bar" class="h-full bg-amber-400" style="width: 100%"></div>
+                    </div>
+                </div>
+                <div>
+                    <div class="flex justify-between text-[11px] text-sky-300">
+                        <span>STAMINA [SHIFT]</span>
+                        <span id="stamina-pct">100%</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-zinc-900 rounded overflow-hidden mt-0.5">
+                        <div id="stamina-bar" class="h-full bg-sky-400" style="width: 100%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-black/75 border border-zinc-800 rounded-lg px-3 py-2 backdrop-blur-sm flex gap-4 text-xs justify-between sm:justify-end">
+                <div>
+                    <div class="text-[10px] text-zinc-400">BAG CELLS</div>
+                    <div id="inv-cells" class="text-amber-300 font-bold">0 / 4</div>
+                </div>
+                <div>
+                    <div class="text-[10px] text-zinc-400">POWER BOX</div>
+                    <div id="box-cells" class="text-emerald-400 font-bold">0 / 4</div>
+                </div>
+                <div>
+                    <div class="text-[10px] text-zinc-400">BEAM</div>
+                    <div id="inv-light" class="text-sky-300 font-bold">STD</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Mobile / Touch Controls -->
+        <div id="touch-controls" class="sm:hidden flex justify-between items-end pt-2 pointer-events-none">
+            <div class="grid grid-cols-3 gap-1 pointer-events-auto">
+                <div></div>
+                <button data-key="KeyW" class="touch-btn w-11 h-11 bg-zinc-900/85 border border-zinc-700 rounded-lg text-white font-bold">W</button>
+                <div></div>
+                <button data-key="KeyA" class="touch-btn w-11 h-11 bg-zinc-900/85 border border-zinc-700 rounded-lg text-white font-bold">A</button>
+                <button data-key="KeyS" class="touch-btn w-11 h-11 bg-zinc-900/85 border border-zinc-700 rounded-lg text-white font-bold">S</button>
+                <button data-key="KeyD" class="touch-btn w-11 h-11 bg-zinc-900/85 border border-zinc-700 rounded-lg text-white font-bold">D</button>
+            </div>
+            <div class="flex flex-col gap-1.5 pointer-events-auto">
+                <button id="touch-interact" class="px-3 py-2 bg-amber-900/85 border border-amber-500 rounded-lg text-xs text-amber-100 font-bold">[E] USE/HIDE</button>
+                <div class="flex gap-1.5">
+                    <button id="touch-light" class="px-3 py-2 bg-zinc-900/85 border border-zinc-700 rounded-lg text-xs text-white">[F] LIGHT</button>
+                    <button data-key="Space" class="touch-btn px-3 py-2 bg-sky-900/85 border border-sky-500 rounded-lg text-xs text-white font-bold">JUMP</button>
+                    <button data-key="ShiftLeft" class="touch-btn px-3 py-2 bg-zinc-900/85 border border-zinc-700 rounded-lg text-xs text-white">RUN</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- START / TITLE OVERLAY -->
+    <div id="title-screen" class="fixed inset-0 z-20 flex items-center justify-center p-4 bg-black/90 overflow-y-auto">
+        <div class="max-w-lg w-full bg-zinc-950 border border-zinc-800 rounded-2xl p-5 sm:p-6 shadow-2xl space-y-4 my-auto">
+            <div class="flex items-center justify-between gap-2">
+                <span class="px-2.5 py-1 rounded bg-emerald-950 border border-emerald-700 text-emerald-300 text-xs">
+                    ZERO-FAN CHROMEBOOK ENGINE
+                </span>
+                <button id="open-owner-login-btn" class="interactive-btn px-2.5 py-1 rounded bg-amber-950/80 hover:bg-amber-900 border border-amber-600 text-amber-200 text-xs font-bold">
+                    👑 OWNER LOGIN
+                </button>
+            </div>
+
+            <div>
+                <h1 class="horror-title text-2xl sm:text-3xl text-red-500 tracking-wider">414 ELM: LIGHTS OUT</h1>
+                <p class="text-xs text-zinc-400 mt-1 leading-relaxed">
+                    Join the <span class="text-sky-300 font-bold">Multiplayer Home Hub</span>, group up with friends on the <span class="text-emerald-300 font-bold">Start Platform</span>, and survive all <span class="text-amber-300 font-bold">6 Stages</span>!
+                </p>
+            </div>
+
+            <!-- Multiplayer Co-Op Lobby Bar -->
+            <div class="bg-sky-950/40 border border-sky-800/80 rounded-xl p-3 space-y-2 text-xs">
+                <div class="flex items-center justify-between">
+                    <span class="text-sky-300 font-bold tracking-wider">🌐 CO-OP MULTIPLAYER & FRIENDS</span>
+                    <span id="mp-status-text" class="text-[11px] text-emerald-400">P2P Ready</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <input id="player-name-input" type="text" maxlength="14" placeholder="Your Name" value="Survivor"
+                        class="w-full px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-100 text-xs focus:outline-none focus:border-sky-500" />
+                    <input id="room-code-input" type="text" maxlength="10" placeholder="Room / Friend Code" value="ELM414"
+                        class="w-full px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-700 text-sky-300 font-bold uppercase text-xs focus:outline-none focus:border-sky-500" />
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-300">
+                    <label class="flex items-center gap-1.5 cursor-pointer">
+                        <input id="mp-enable-checkbox" type="checkbox" checked class="accent-sky-500 w-3.5 h-3.5" />
+                        <span>Live Co-Op Sync</span>
+                    </label>
+                    <div class="flex gap-1.5">
+                        <button id="copy-invite-btn" class="interactive-btn px-2.5 py-1 rounded bg-emerald-800 hover:bg-emerald-700 text-emerald-100 font-bold text-[10px]">
+                            📋 COPY INVITE LINK
+                        </button>
+                        <button id="join-friend-btn" class="interactive-btn px-2.5 py-1 rounded bg-sky-800 hover:bg-sky-700 text-sky-100 font-bold text-[10px]">
+                            JOIN FRIEND CODE
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Chromebook Cooling Mode Selector -->
+            <div class="space-y-1">
+                <label class="text-[11px] text-zinc-400 block">CHROMEBOOK COOLING PROFILE:</label>
+                <div class="grid grid-cols-3 gap-2 text-xs">
+                    <button id="fps-24" class="eco-btn interactive-btn py-1.5 px-2 rounded-lg border border-emerald-500 bg-emerald-950/60 text-emerald-200 font-bold">
+                        24 FPS (COOLEST)
+                    </button>
+                    <button id="fps-30" class="eco-btn interactive-btn py-1.5 px-2 rounded-lg border border-zinc-700 bg-zinc-900 text-zinc-300">
+                        30 FPS (BALANCED)
+                    </button>
+                    <button id="fps-45" class="eco-btn interactive-btn py-1.5 px-2 rounded-lg border border-zinc-700 bg-zinc-900 text-zinc-300">
+                        45 FPS (SMOOTH)
+                    </button>
+                </div>
+            </div>
+
+            <div class="text-[11px] text-zinc-500 flex flex-wrap gap-x-3 gap-y-1">
+                <span>[WASD] Move</span>
+                <span>[Space] Jump</span>
+                <span>[Mouse/Drag] Look</span>
+                <span>[Shift] Sprint</span>
+                <span>[E] Interact/Hide</span>
+                <span>[F] Light</span>
+            </div>
+
+            <button id="start-btn" class="interactive-btn w-full py-3 rounded-xl bg-red-700 hover:bg-red-600 text-white font-bold tracking-widest text-sm shadow-lg">
+                JOIN MULTIPLAYER HOME HUB
+            </button>
+        </div>
+    </div>
+
+    <!-- OWNER ACCOUNT LOGIN MODAL -->
+    <div id="owner-login-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-black/85">
+        <div class="max-w-xs w-full bg-zinc-950 border border-amber-500 rounded-2xl p-5 space-y-3 shadow-2xl">
+            <div class="text-center">
+                <div class="text-xs text-amber-400 font-bold tracking-widest">👑 OWNER ACCOUNT ACCESS</div>
+                <p class="text-[11px] text-zinc-400 mt-1">Sign in to unlock Owner Admin Powers in singleplayer & multiplayer.</p>
+            </div>
+            <div class="space-y-2 text-xs">
+                <input id="owner-user-input" type="text" placeholder="Username" autocomplete="off"
+                    class="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-amber-500" />
+                <input id="owner-pass-input" type="password" placeholder="Password"
+                    class="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-amber-500" />
+                <div id="owner-login-msg" class="text-[11px] text-red-400 min-h-[16px]"></div>
+            </div>
+            <div class="flex gap-2">
+                <button id="owner-submit-btn" class="interactive-btn flex-1 py-2.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-black font-bold text-xs">
+                    SIGN IN
+                </button>
+                <button id="owner-cancel-btn" class="interactive-btn px-3 py-2.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs">
+                    CLOSE
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- IN-GAME OWNER ADMIN PANEL -->
+    <div id="owner-admin-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-black/75">
+        <div class="max-w-sm w-full bg-zinc-950 border border-amber-500 rounded-2xl p-5 space-y-3 shadow-2xl">
+            <div class="flex justify-between items-center">
+                <span class="text-xs text-amber-400 font-bold tracking-widest">👑 OWNER PANEL // ZOKE</span>
+                <button id="close-owner-panel" class="interactive-btn text-xs text-zinc-400 hover:text-white px-2 py-1 bg-zinc-900 rounded">✕</button>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+                <button id="own-godmode" class="interactive-btn py-2 px-2.5 rounded-lg bg-zinc-900 border border-amber-600/60 text-amber-200 font-bold">
+                    GOD MODE: OFF
+                </button>
+                <button id="own-speed" class="interactive-btn py-2 px-2.5 rounded-lg bg-zinc-900 border border-amber-600/60 text-amber-200 font-bold">
+                    SUPER SPEED: OFF
+                </button>
+                <button id="own-freeze" class="interactive-btn py-2 px-2.5 rounded-lg bg-zinc-900 border border-sky-600/60 text-sky-200 font-bold">
+                    FREEZE MONSTER: OFF
+                </button>
+                <button id="own-battery" class="interactive-btn py-2 px-2.5 rounded-lg bg-zinc-900 border border-emerald-600/60 text-emerald-200 font-bold">
+                    MAX LIGHT & STAMINA
+                </button>
+            </div>
+            <div class="space-y-1">
+                <div class="text-[10px] text-amber-300 font-bold tracking-wider">WARP TO ANY STAGE (OWNER TELEPORT):</div>
+                <div class="grid grid-cols-4 gap-1.5 text-[10px] font-bold">
+                    <button data-warp="0" class="own-warp-btn interactive-btn py-1.5 rounded bg-sky-950 hover:bg-sky-900 border border-sky-500 text-sky-200">HOME</button>
+                    <button data-warp="1" class="own-warp-btn interactive-btn py-1.5 rounded bg-red-950 hover:bg-red-900 border border-red-500 text-red-200">STG 1</button>
+                    <button data-warp="2" class="own-warp-btn interactive-btn py-1.5 rounded bg-blue-950 hover:bg-blue-900 border border-blue-500 text-blue-200">STG 2</button>
+                    <button data-warp="3" class="own-warp-btn interactive-btn py-1.5 rounded bg-amber-950 hover:bg-amber-900 border border-amber-500 text-amber-200">STG 3</button>
+                    <button data-warp="4" class="own-warp-btn interactive-btn py-1.5 rounded bg-pink-950 hover:bg-pink-900 border border-pink-500 text-pink-200">STG 4</button>
+                    <button data-warp="5" class="own-warp-btn interactive-btn py-1.5 rounded bg-purple-950 hover:bg-purple-900 border border-purple-500 text-purple-200">STG 5</button>
+                    <button data-warp="6" class="own-warp-btn interactive-btn py-1.5 rounded bg-emerald-950 hover:bg-emerald-900 border border-emerald-500 text-emerald-200">STG 6</button>
+                    <button id="own-unlock-door" class="interactive-btn py-1.5 rounded bg-emerald-800 hover:bg-emerald-700 border border-emerald-400 text-white">WIN</button>
+                </div>
+            </div>
+            <div class="flex gap-1.5 pt-1">
+                <input id="own-announce-input" type="text" maxlength="60" placeholder="Owner Server Message..."
+                    class="flex-1 px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-700 text-xs text-amber-200" />
+                <button id="own-announce-btn" class="interactive-btn px-3 py-1.5 rounded-lg bg-amber-600 text-black font-bold text-xs">
+                    SEND
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- SECURITY KEYPAD MODAL -->
+    <div id="keypad-modal" class="fixed inset-0 z-30 hidden items-center justify-center p-4 bg-black/85">
+        <div class="max-w-xs w-full bg-zinc-950 border border-sky-500 rounded-2xl p-5 space-y-3 shadow-2xl">
+            <div class="text-center">
+                <div class="text-xs text-sky-400 tracking-widest">SECURITY DOOR KEYPAD</div>
+                <div id="keypad-display" class="mt-2 py-2 bg-black border border-zinc-800 rounded-lg text-2xl tracking-[0.5em] text-emerald-400 font-bold">
+                    ----
+                </div>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-sm font-bold">
+                <button data-digit="1" class="kp-digit interactive-btn py-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 rounded-lg">1</button>
+                <button data-digit="2" class="kp-digit interactive-btn py-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 rounded-lg">2</button>
+                <button data-digit="3" class="kp-digit interactive-btn py-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 rounded-lg">3</button>
+                <button data-digit="4" class="kp-digit interactive-btn py-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 rounded-lg">4</button>
+                <button data-digit="5" class="kp-digit interactive-btn py-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 rounded-lg">5</button>
+                <button data-digit="6" class="kp-digit interactive-btn py-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 rounded-lg">6</button>
+                <button data-digit="7" class="kp-digit interactive-btn py-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 rounded-lg">7</button>
+                <button data-digit="8" class="kp-digit interactive-btn py-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 rounded-lg">8</button>
+                <button data-digit="9" class="kp-digit interactive-btn py-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 rounded-lg">9</button>
+                <button id="kp-clear" class="interactive-btn py-2.5 bg-amber-950/70 hover:bg-amber-900 border border-amber-700 text-amber-200 rounded-lg text-xs">CLR</button>
+                <button data-digit="0" class="kp-digit interactive-btn py-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 rounded-lg">0</button>
+                <button id="kp-close" class="interactive-btn py-2.5 bg-red-950/70 hover:bg-red-900 border border-red-700 text-red-200 rounded-lg text-xs">EXIT</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- PAUSE OVERLAY -->
+    <div id="pause-screen" class="fixed inset-0 z-30 hidden items-center justify-center p-4 bg-black/85">
+        <div class="max-w-sm w-full bg-zinc-950 border border-zinc-800 rounded-2xl p-6 text-center space-y-4">
+            <h2 class="horror-title text-2xl text-amber-400">GAME PAUSED</h2>
+            <p class="text-xs text-zinc-400">Your Chromebook GPU render loop is idling to keep temperatures cool.</p>
+            <div class="space-y-2">
+                <button id="resume-btn" class="interactive-btn w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-sm">
+                    RESUME
+                </button>
+                <button id="restart-pause-btn" class="interactive-btn w-full py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs">
+                    RESTART HOUSE
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- GAME OVER OVERLAY -->
+    <div id="gameover-screen" class="fixed inset-0 z-30 hidden items-center justify-center p-4 bg-red-950/90">
+        <div class="max-w-sm w-full bg-zinc-950 border border-red-800 rounded-2xl p-6 text-center space-y-4 shadow-2xl">
+            <h2 class="horror-title text-3xl text-red-500">LIGHTS OUT</h2>
+            <p id="death-reason" class="text-xs text-zinc-300 leading-relaxed">
+                It caught you in the dark.
+            </p>
+            <button id="retry-btn" class="interactive-btn w-full py-3 rounded-xl bg-red-700 hover:bg-red-600 text-white font-bold tracking-wider text-sm">
+                TRY AGAIN
+            </button>
+        </div>
+    </div>
+
+    <!-- VICTORY OVERLAY -->
+    <div id="victory-screen" class="fixed inset-0 z-30 hidden items-center justify-center p-4 bg-emerald-950/90">
+        <div class="max-w-sm w-full bg-zinc-950 border border-emerald-700 rounded-2xl p-6 text-center space-y-4 shadow-2xl">
+            <h2 id="victory-title" class="horror-title text-2xl sm:text-3xl text-emerald-400">YOU ESCAPED 414 ELM</h2>
+            <p id="victory-desc" class="text-xs text-zinc-300 leading-relaxed">
+                You restored power to the deadbolt and stepped out into the cold night air.
+            </p>
+            <div id="escape-stats" class="text-xs text-amber-300 bg-black/60 p-2.5 rounded-lg border border-zinc-800"></div>
+            <div class="space-y-2">
+                <button id="next-chapter-btn" class="interactive-btn w-full py-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-black font-bold tracking-wider text-sm">
+                    NEXT CHAPTER
+                </button>
+                <button id="play-again-btn" class="interactive-btn w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold tracking-wider text-xs">
+                    REPLAY THIS CHAPTER
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot, collection, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Cross-Device Multiplayer Manager (PeerJS WebRTC Mesh + Firestore + BroadcastChannel)
+        class CloudMultiplayer {
+            constructor(game) {
+                this.game = game;
+                this.db = null;
+                this.auth = null;
+                this.user = null;
+                this.appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+                this.playerId = 'p_' + Math.random().toString(36).slice(2, 10);
+                this.roomCode = 'ELM414';
+                this.enabled = true;
+                this.remotePlayers = new Map();
+                this.unsubPlayers = null;
+                this.unsubRoom = null;
+                this.syncTimer = 0;
+                this.channel = null;
+                this.peer = null;
+                this.peerConns = new Map();
+                this.isRoomHost = false;
+                this.initFirebase();
+            }
+
+            async initFirebase() {
+                try {
+                    if (typeof __firebase_config !== 'undefined') {
+                        const cfg = JSON.parse(__firebase_config);
+                        const app = initializeApp(cfg);
+                        this.auth = getAuth(app);
+                        this.db = getFirestore(app);
+                        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                            await signInWithCustomToken(this.auth, __initial_auth_token);
+                        } else {
+                            await signInAnonymously(this.auth);
+                        }
+                        this.user = this.auth.currentUser;
+                        if (this.user) this.playerId = this.user.uid;
+                        const st = document.getElementById('mp-status-text');
+                        if (st) st.textContent = 'Cloud + P2P Online';
+                    }
+                } catch (e) {
+                    const st = document.getElementById('mp-status-text');
+                    if (st) st.textContent = 'P2P Cross-Device Ready';
+                }
+            }
+
+            initPeerRoom(roomCode) {
+                if (typeof Peer === 'undefined') return;
+                const hostPeerId = `elm414-host-${roomCode.toLowerCase()}`;
+                const st = document.getElementById('mp-status-text');
+
+                // Try claiming the deterministic Host ID for this Room Code first;
+                // if taken, automatically connect as a guest to that host!
+                try {
+                    const hostCandidate = new Peer(hostPeerId, { debug: 0 });
+                    hostCandidate.on('open', () => {
+                        this.peer = hostCandidate;
+                        this.isRoomHost = true;
+                        if (st) st.textContent = `Hosting Room ${roomCode}`;
+                        this.peer.on('connection', (conn) => this.registerPeerConn(conn));
+                    });
+                    hostCandidate.on('error', (err) => {
+                        if (err && err.type === 'unavailable-id') {
+                            try { hostCandidate.destroy(); } catch (e) {}
+                            const guestPeer = new Peer(undefined, { debug: 0 });
+                            guestPeer.on('open', () => {
+                                this.peer = guestPeer;
+                                this.isRoomHost = false;
+                                if (st) st.textContent = `Connected to ${roomCode}`;
+                                const conn = guestPeer.connect(hostPeerId, { reliable: false });
+                                this.registerPeerConn(conn);
+                            });
+                        }
+                    });
+                } catch (e) {}
+            }
+
+            registerPeerConn(conn) {
+                if (!conn) return;
+                conn.on('open', () => {
+                    this.peerConns.set(conn.peer, conn);
+                    const countEl = document.getElementById('mp-count-label');
+                    if (countEl) countEl.textContent = String(1 + this.remotePlayers.size);
+                });
+                conn.on('data', (msg) => {
+                    if (!msg || msg.id === this.playerId) return;
+                    if (msg.type === 'PLAYER') {
+                        this.upsertRemoteAvatar(msg.id, msg.data);
+                        // Host relays guest packets to all other connected friends
+                        if (this.isRoomHost) {
+                            for (const [pid, otherConn] of this.peerConns.entries()) {
+                                if (pid !== conn.peer && otherConn.open) {
+                                    try { otherConn.send(msg); } catch (e) {}
+                                }
+                            }
+                        }
+                    } else if (msg.type === 'ROOM') {
+                        this.applySharedRoomState(msg.data);
+                        if (this.isRoomHost) {
+                            for (const [pid, otherConn] of this.peerConns.entries()) {
+                                if (pid !== conn.peer && otherConn.open) {
+                                    try { otherConn.send(msg); } catch (e) {}
+                                }
+                            }
+                        }
+                    }
+                });
+                const cleanup = () => {
+                    this.peerConns.delete(conn.peer);
+                };
+                conn.on('close', cleanup);
+                conn.on('error', cleanup);
+            }
+
+            broadcastPeer(payloadObj) {
+                for (const [, conn] of this.peerConns.entries()) {
+                    if (conn && conn.open) {
+                        try { conn.send(payloadObj); } catch (e) {}
+                    }
+                }
+            }
+
+            joinRoom(roomCode, enabled) {
+                this.leaveRoom();
+                this.enabled = enabled;
+                this.roomCode = (roomCode || 'ELM414').toUpperCase().replace(/[^A-Z0-9]/g, '') || 'ELM414';
+                const badge = document.getElementById('mp-hud-badge');
+                if (!this.enabled) {
+                    if (badge) badge.classList.add('hidden');
+                    return;
+                }
+                if (badge) {
+                    badge.classList.remove('hidden');
+                    document.getElementById('mp-room-label').textContent = this.roomCode;
+                }
+
+                // Cross-device WebRTC PeerJS mesh so friends on separate Chromebooks see each other
+                this.initPeerRoom(this.roomCode);
+
+                // Same-browser multi-tab fallback channel
+                try {
+                    this.channel = new BroadcastChannel('elm414_' + this.roomCode);
+                    this.channel.onmessage = (ev) => {
+                        const msg = ev.data;
+                        if (!msg || msg.id === this.playerId) return;
+                        if (msg.type === 'PLAYER') {
+                            this.upsertRemoteAvatar(msg.id, msg.data);
+                        } else if (msg.type === 'ROOM') {
+                            this.applySharedRoomState(msg.data);
+                        }
+                    };
+                } catch (e) {}
+
+                if (this.db && this.user) {
+                    const playersCol = collection(this.db, 'artifacts', this.appId, 'public', 'data', `elm_players_${this.roomCode}`);
+                    this.unsubPlayers = onSnapshot(playersCol, (snap) => {
+                        const activeIds = new Set();
+                        snap.forEach((docSnap) => {
+                            const id = docSnap.id;
+                            if (id === this.playerId) return;
+                            const data = docSnap.data();
+                            if (Date.now() - (data.updatedAt || 0) < 15000) {
+                                activeIds.add(id);
+                                this.upsertRemoteAvatar(id, data);
+                            }
+                        });
+                        for (const [id, entry] of this.remotePlayers.entries()) {
+                            if (!activeIds.has(id)) {
+                                this.game.scene.remove(entry.mesh);
+                                this.remotePlayers.delete(id);
+                            }
+                        }
+                        const countEl = document.getElementById('mp-count-label');
+                        if (countEl) countEl.textContent = String(1 + this.remotePlayers.size);
+                    }, () => {});
+
+                    const roomDoc = doc(this.db, 'artifacts', this.appId, 'public', 'data', 'elm_rooms', this.roomCode);
+                    this.unsubRoom = onSnapshot(roomDoc, (snap) => {
+                        if (snap.exists()) {
+                            this.applySharedRoomState(snap.data());
+                        }
+                    }, () => {});
+                }
+            }
+
+            leaveRoom() {
+                if (this.unsubPlayers) { this.unsubPlayers(); this.unsubPlayers = null; }
+                if (this.unsubRoom) { this.unsubRoom(); this.unsubRoom = null; }
+                if (this.channel) { this.channel.close(); this.channel = null; }
+                for (const [, conn] of this.peerConns.entries()) {
+                    try { conn.close(); } catch (e) {}
+                }
+                this.peerConns.clear();
+                if (this.peer) {
+                    try { this.peer.destroy(); } catch (e) {}
+                    this.peer = null;
+                }
+                for (const [, entry] of this.remotePlayers.entries()) {
+                    this.game.scene.remove(entry.mesh);
+                }
+                this.remotePlayers.clear();
+            }
+
+            upsertRemoteAvatar(id, data) {
+                let entry = this.remotePlayers.get(id);
+                if (!entry) {
+                    const group = new THREE.Group();
+                    const bodyColor = data.isOwner ? 0xf59e0b : 0x38bdf8;
+                    const body = new THREE.Mesh(
+                        new THREE.CylinderGeometry(0.32, 0.36, 1.55, 8),
+                        new THREE.MeshLambertMaterial({ color: bodyColor })
+                    );
+                    body.position.y = 0.85;
+                    group.add(body);
+
+                    const head = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.42, 0.42, 0.42),
+                        new THREE.MeshLambertMaterial({ color: 0xfde68a })
+                    );
+                    head.position.y = 1.85;
+                    group.add(head);
+
+                    if (data.isOwner) {
+                        const crown = new THREE.Mesh(
+                            new THREE.ConeGeometry(0.24, 0.28, 5),
+                            new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+                        );
+                        crown.position.y = 2.22;
+                        group.add(crown);
+                    }
+
+                    // Nameplate sprite
+                    const c = document.createElement('canvas');
+                    c.width = 256; c.height = 64;
+                    const ctx = c.getContext('2d');
+                    ctx.fillStyle = 'rgba(0,0,0,0.72)';
+                    ctx.fillRect(16, 8, 224, 48);
+                    ctx.font = 'bold 24px monospace';
+                    ctx.textAlign = 'center';
+                    ctx.fillStyle = data.isOwner ? '#fbbf24' : '#7dd3fc';
+                    ctx.fillText((data.isOwner ? '👑 ' : '') + (data.name || 'Player'), 128, 40);
+                    const tex = new THREE.CanvasTexture(c);
+                    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex }));
+                    sprite.scale.set(1.8, 0.45, 1);
+                    sprite.position.y = 2.55;
+                    group.add(sprite);
+
+                    this.game.scene.add(group);
+                    entry = { mesh: group, targetX: data.x || 0, targetZ: data.z || 16.5, targetYaw: data.yaw || 0 };
+                    this.remotePlayers.set(id, entry);
+                }
+                entry.targetX = data.x;
+                entry.targetZ = data.z;
+                entry.targetYaw = data.yaw;
+                entry.mesh.visible = !data.isHiding;
+                const countEl = document.getElementById('mp-count-label');
+                if (countEl) countEl.textContent = String(1 + this.remotePlayers.size);
+            }
+
+            applySharedRoomState(data) {
+                const p = this.game.player;
+                if (!p) return;
+                if (typeof data.installedBatteries === 'number' && data.installedBatteries > p.installedBatteries) {
+                    p.installedBatteries = data.installedBatteries;
+                    for (let i = 0; i < this.game.powerLeds.length; i++) {
+                        if (i < p.installedBatteries) this.game.powerLeds[i].material.color.setHex(0x22c55e);
+                    }
+                }
+                if (data.breakerFlipped && !p.breakerFlipped) {
+                    p.breakerFlipped = true;
+                    if (this.game.breakerHandle) this.game.breakerHandle.material.color.setHex(0x22c55e);
+                }
+                if (data.keypadSolved && !p.keypadSolved) {
+                    p.keypadSolved = true;
+                    if (this.game.keypadScreenMesh) this.game.keypadScreenMesh.material.color.setHex(0x22c55e);
+                }
+                if (data.doorUnlocked && !p.doorUnlocked) {
+                    this.game.checkAllTestsComplete();
+                }
+                if (data.announcement && data.announceId !== this.lastAnnounceId) {
+                    this.lastAnnounceId = data.announceId;
+                    this.game.showSubtitle(`👑 [OWNER ZOKE]: ${data.announcement}`, 4200);
+                    this.game.audio.playPickup();
+                }
+                if (typeof data.monsterFrozen === 'boolean') {
+                    this.game.ownerPowers.freezeMonster = data.monsterFrozen;
+                }
+                if (data.matchStarted && data.matchStartId !== this.lastMatchStartId && this.game.player.stage === 0) {
+                    this.lastMatchStartId = data.matchStartId;
+                    if (this.game.isPlayerOnHomePlatform()) {
+                        this.game.launchFromHomeHub();
+                    }
+                }
+            }
+
+            pushRoomUpdate(extra = {}) {
+                if (!this.enabled) return;
+                const p = this.game.player;
+                const payload = {
+                    installedBatteries: p.installedBatteries,
+                    breakerFlipped: p.breakerFlipped,
+                    keypadSolved: p.keypadSolved,
+                    doorUnlocked: p.doorUnlocked,
+                    monsterFrozen: this.game.ownerPowers.freezeMonster,
+                    updatedAt: Date.now(),
+                    ...extra
+                };
+                this.broadcastPeer({ type: 'ROOM', id: this.playerId, data: payload });
+                if (this.channel) {
+                    try { this.channel.postMessage({ type: 'ROOM', id: this.playerId, data: payload }); } catch (e) {}
+                }
+                if (this.db && this.user) {
+                    const roomDoc = doc(this.db, 'artifacts', this.appId, 'public', 'data', 'elm_rooms', this.roomCode);
+                    setDoc(roomDoc, payload, { merge: true }).catch(() => {});
+                }
+            }
+
+            tick(dt) {
+                if (!this.enabled) return;
+                for (const [, entry] of this.remotePlayers.entries()) {
+                    entry.mesh.position.x += (entry.targetX - entry.mesh.position.x) * Math.min(1, dt * 10);
+                    entry.mesh.position.z += (entry.targetZ - entry.mesh.position.z) * Math.min(1, dt * 10);
+                    entry.mesh.rotation.y = entry.targetYaw;
+                }
+                this.syncTimer -= dt;
+                if (this.syncTimer <= 0) {
+                    this.syncTimer = 0.16;
+                    const p = this.game.player;
+                    const pData = {
+                        name: this.game.playerName,
+                        isOwner: this.game.isOwner,
+                        x: Number(p.x.toFixed(2)),
+                        z: Number(p.z.toFixed(2)),
+                        yaw: Number(p.yaw.toFixed(2)),
+                        isHiding: p.isHiding,
+                        updatedAt: Date.now()
+                    };
+                    this.broadcastPeer({ type: 'PLAYER', id: this.playerId, data: pData });
+                    if (this.channel) {
+                        try { this.channel.postMessage({ type: 'PLAYER', id: this.playerId, data: pData }); } catch (e) {}
+                    }
+                    if (this.db && this.user) {
+                        const pDoc = doc(this.db, 'artifacts', this.appId, 'public', 'data', `elm_players_${this.roomCode}`, this.playerId);
+                        setDoc(pDoc, pData, { merge: true }).catch(() => {});
+                    }
+                }
+            }
+        }
+
+        /**
+         * Procedural 64x64 PS1/VHS Retro Textures (Zero external image requests, ultra-low VRAM)
+         */
+        function createTinyTextures() {
+            const make64 = (drawFn) => {
+                const c = document.createElement('canvas');
+                c.width = 64;
+                c.height = 64;
+                const ctx = c.getContext('2d');
+                drawFn(ctx);
+                const tex = new THREE.CanvasTexture(c);
+                tex.magFilter = THREE.NearestFilter;
+                tex.minFilter = THREE.NearestFilter;
+                tex.wrapS = THREE.RepeatWrapping;
+                tex.wrapT = THREE.RepeatWrapping;
+                return tex;
+            };
+
+            const wall = make64((ctx) => {
+                ctx.fillStyle = '#5c493a';
+                ctx.fillRect(0, 0, 64, 64);
+                ctx.fillStyle = 'rgba(0,0,0,0.22)';
+                for (let x = 0; x < 64; x += 8) ctx.fillRect(x, 0, 3, 64);
+                ctx.fillStyle = '#332419';
+                ctx.fillRect(0, 48, 64, 16);
+            });
+
+            const floor = make64((ctx) => {
+                ctx.fillStyle = '#3a281d';
+                ctx.fillRect(0, 0, 64, 64);
+                ctx.fillStyle = '#241710';
+                for (let y = 0; y < 64; y += 8) ctx.fillRect(0, y, 64, 2);
+                ctx.fillRect(31, 0, 2, 32);
+                ctx.fillRect(15, 32, 2, 32);
+            });
+
+            const ceiling = make64((ctx) => {
+                ctx.fillStyle = '#27272d';
+                ctx.fillRect(0, 0, 64, 64);
+                ctx.fillStyle = '#1b1b20';
+                for (let i = 0; i < 64; i += 16) {
+                    ctx.fillRect(i, 0, 2, 64);
+                    ctx.fillRect(0, i, 64, 2);
+                }
+            });
+
+            const wardrobe = make64((ctx) => {
+                ctx.fillStyle = '#4f2f1d';
+                ctx.fillRect(0, 0, 64, 64);
+                ctx.fillStyle = '#140c07';
+                ctx.fillRect(30, 2, 4, 60);
+                for (let y = 8; y < 56; y += 5) {
+                    ctx.fillRect(6, y, 20, 2);
+                    ctx.fillRect(38, y, 20, 2);
+                }
+            });
+
+            const rug = make64((ctx) => {
+                ctx.fillStyle = '#6b1d24';
+                ctx.fillRect(0, 0, 64, 64);
+                ctx.strokeStyle = '#c89d54';
+                ctx.lineWidth = 4;
+                ctx.strokeRect(4, 4, 56, 56);
+                ctx.strokeRect(12, 12, 40, 40);
+            });
+
+            const bookshelf = make64((ctx) => {
+                ctx.fillStyle = '#3b2314';
+                ctx.fillRect(0, 0, 64, 64);
+                const colors = ['#7f1d1d', '#1e3a8a', '#14532d', '#78350f', '#4c1d95'];
+                for (let row = 4; row < 60; row += 15) {
+                    ctx.fillStyle = '#1c1008';
+                    ctx.fillRect(2, row + 11, 60, 3);
+                    for (let x = 4; x < 58; x += 6) {
+                        ctx.fillStyle = colors[(x + row) % colors.length];
+                        ctx.fillRect(x, row + (x % 3), 5, 11 - (x % 3));
+                    }
+                }
+            });
+
+            const painting = make64((ctx) => {
+                ctx.fillStyle = '#78552b';
+                ctx.fillRect(0, 0, 64, 64);
+                ctx.fillStyle = '#18181b';
+                ctx.fillRect(6, 6, 52, 52);
+                ctx.fillStyle = '#9ca3af';
+                ctx.beginPath();
+                ctx.arc(32, 28, 12, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#dc2626';
+                ctx.fillRect(26, 25, 3, 3);
+                ctx.fillRect(35, 25, 3, 3);
+            });
+
+            const tvStatic = make64((ctx) => {
+                for (let y = 0; y < 64; y += 2) {
+                    for (let x = 0; x < 64; x += 2) {
+                        const v = Math.floor(Math.random() * 210);
+                        ctx.fillStyle = `rgb(${v},${v},${v + 20})`;
+                        ctx.fillRect(x, y, 2, 2);
+                    }
+                }
+            });
+
+            return { wall, floor, ceiling, wardrobe, rug, bookshelf, painting, tvStatic };
+        }
+
+        /**
+         * Procedural Web Audio Synthesizer (Zero external audio files, ultra-low CPU)
+         */
+        class HorrorAudio {
+            constructor() {
+                this.ctx = null;
+            }
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume().catch(() => {});
+                }
+            }
+            playTone(freq, type, dur, vol = 0.12, slideTo = null) {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, now);
+                if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
+                gain.gain.setValueAtTime(vol, now);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + dur);
+            }
+            playClick() { this.playTone(520, 'square', 0.06, 0.06, 260); }
+            playPickup() { this.playTone(440, 'triangle', 0.22, 0.12, 880); }
+            playHideDoor() { this.playTone(130, 'sawtooth', 0.24, 0.1, 75); }
+            playFootstep(sprint) { this.playTone(sprint ? 120 : 95, 'triangle', 0.07, sprint ? 0.08 : 0.05, 45); }
+            playMonsterStep(dist) {
+                if (dist > 22) return;
+                const v = Math.max(0.01, (1 - dist / 22) * 0.14);
+                this.playTone(72, 'sawtooth', 0.11, v, 36);
+            }
+            playGrowl(dist) {
+                if (dist > 18) return;
+                const v = Math.max(0.02, (1 - dist / 18) * 0.18);
+                this.playTone(68, 'sawtooth', 0.65, v, 42);
+            }
+            playHeartbeat(danger) {
+                const v = Math.min(0.22, danger * 0.2);
+                this.playTone(62, 'sine', 0.12, v, 38);
+                setTimeout(() => this.playTone(54, 'sine', 0.14, v * 0.85, 34), 130);
+            }
+            playBreathing(hiding) {
+                this.playTone(hiding ? 190 : 240, 'sine', 0.35, 0.03, 140);
+            }
+            playClockTick(dist) {
+                if (dist > 14) return;
+                const v = (1 - dist / 14) * 0.05;
+                this.playTone(880, 'square', 0.025, v, 440);
+            }
+            playTvStatic(dist) {
+                if (dist > 14) return;
+                const v = (1 - dist / 14) * 0.025;
+                this.playTone(180 + Math.random() * 600, 'sawtooth', 0.08, v);
+            }
+            playCreak() { this.playTone(165, 'sawtooth', 0.45, 0.04, 110); }
+            playWhisper() { this.playTone(340, 'sine', 0.55, 0.04, 210); }
+            playStinger() {
+                this.playTone(220, 'sawtooth', 0.45, 0.2, 92);
+                this.playTone(233, 'square', 0.45, 0.15, 98);
+            }
+            playJumpscare() {
+                this.playTone(140, 'sawtooth', 0.85, 0.32, 48);
+                this.playTone(660, 'square', 0.75, 0.24, 180);
+                this.playTone(920, 'sawtooth', 0.65, 0.22, 240);
+            }
+        }
+
+        class ElmEcoHorror {
+            constructor() {
+                this.canvas = document.getElementById('game-canvas');
+                this.audio = new HorrorAudio();
+
+                // Eco Chromebook FPS Gating (default 24 FPS ultra-cool)
+                this.targetFps = 24;
+                this.frameInterval = 1000 / this.targetFps;
+                this.lastRenderTime = 0;
+                this.lastStepTime = performance.now();
+
+                // Game States: 'TITLE', 'PLAYING', 'PAUSED', 'KEYPAD', 'JUMPSCARE', 'GAMEOVER', 'VICTORY'
+                this.state = 'TITLE';
+                this.chapter = 1;
+                this.elapsedTime = 0;
+
+                // Owner Account & Multiplayer State
+                this.isOwner = false;
+                this.playerName = 'Survivor';
+                this.ownerPowers = {
+                    godMode: false,
+                    superSpeed: false,
+                    freezeMonster: false
+                };
+                this.mp = new CloudMultiplayer(this);
+
+                // Input State
+                this.keys = {};
+                this.isDraggingLook = false;
+                this.lastTouchX = 0;
+                this.lastTouchY = 0;
+
+                // World Collections
+                this.colliders = [];
+                this.interactables = [];
+                this.pickups = [];
+                this.powerLeds = [];
+                this.patrolWaypoints = [];
+                this.exitDoorMesh = null;
+                this.tvScreenMesh = null;
+                this.pendulumMesh = null;
+
+                // Timers
+                this.stepTimer = 0;
+                this.monsterStepTimer = 0;
+                this.heartbeatTimer = 0;
+                this.breathTimer = 0;
+                this.growlTimer = 0;
+                this.ambientEventTimer = 6;
+                this.clockTickTimer = 0;
+                this.tvStaticTimer = 0;
+                this.subtitleTimeout = null;
+
+                // Three.js Renderer (Zero Shadows, Antialias Off, PixelRatio 1)
+                this.renderer = new THREE.WebGLRenderer({
+                    canvas: this.canvas,
+                    antialias: false,
+                    powerPreference: 'low-power'
+                });
+                this.renderer.setPixelRatio(1);
+                this.renderer.shadowMap.enabled = false;
+                this.applyEcoResolution();
+
+                this.scene = new THREE.Scene();
+                this.scene.background = new THREE.Color(0x06080d);
+                this.scene.fog = new THREE.Fog(0x06080d, 5.5, 25.0);
+
+                this.camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.15, 78);
+                this.camera.rotation.order = 'YXZ';
+
+                // Balanced dark horror lighting: shadowy corners, clearly readable doorways & furniture
+                this.ambientLight = new THREE.AmbientLight(0x3a4359, 0.68);
+                this.scene.add(this.ambientLight);
+
+                this.flashlight = new THREE.PointLight(0xfff6dc, 3.1, 26, 1.0);
+                this.scene.add(this.flashlight);
+
+                this.world = new THREE.Group();
+                this.scene.add(this.world);
+
+                this.resetState();
+                this.buildHouse();
+                this.buildNavGrid();
+                this.buildMonster();
+                this.bindEvents();
+                this.updateHUD();
+
+                this.loop = this.loop.bind(this);
+                requestAnimationFrame(this.loop);
+            }
+
+            applyEcoResolution() {
+                let w = 360;
+                let h = 202;
+                if (this.targetFps === 30) {
+                    w = 426;
+                    h = 240;
+                } else if (this.targetFps === 45) {
+                    w = 512;
+                    h = 288;
+                }
+                this.frameInterval = 1000 / this.targetFps;
+                this.renderer.setSize(w, h, false);
+                const label = this.targetFps === 24 ? 'ULTRA-COOL' : (this.targetFps === 30 ? 'BALANCED' : 'SMOOTH');
+                document.getElementById('fps-display').textContent = `ECO ${this.targetFps} FPS (${w}x${h}) // ${label}`;
+            }
+
+            resetState() {
+                const chapConfigs = {
+                    1: {
+                        name: 'CHAPTER 1: THE INTAKE',
+                        timeLabel: '01:15 AM',
+                        bg: 0x06080d,
+                        ambColor: 0x3a4359,
+                        ambIntensity: 0.68,
+                        monsterSpeed: 2.45,
+                        code: '4148'
+                    },
+                    2: {
+                        name: 'CHAPTER 2: THE ARCHIVE',
+                        timeLabel: '02:30 AM',
+                        bg: 0x05070b,
+                        ambColor: 0x323a4f,
+                        ambIntensity: 0.58,
+                        monsterSpeed: 2.85,
+                        code: '7392'
+                    },
+                    3: {
+                        name: 'CHAPTER 3: THE SANCTUM',
+                        timeLabel: '03:33 AM',
+                        bg: 0x0a0406,
+                        ambColor: 0x4d282f,
+                        ambIntensity: 0.60,
+                        monsterSpeed: 3.25,
+                        code: '0666'
+                    }
+                };
+                const cfg = chapConfigs[this.chapter] || chapConfigs[1];
+                this.chapterConfig = cfg;
+
+                this.scene.background.setHex(cfg.bg);
+                this.scene.fog.color.setHex(cfg.bg);
+                this.ambientLight.color.setHex(cfg.ambColor);
+                this.ambientLight.intensity = cfg.ambIntensity;
+
+                this.player = {
+                    x: 0,
+                    y: 0,
+                    vy: 0,
+                    onGround: true,
+                    z: -48.0,
+                    yaw: Math.PI,
+                    pitch: 0,
+                    radius: 0.48,
+                    stamina: 100,
+                    battery: 100,
+                    flashlightOn: true,
+                    hasMagLight: false,
+                    carriedBatteries: 0,
+                    installedBatteries: 0,
+                    breakerFlipped: false,
+                    keypadSolved: false,
+                    doorUnlocked: false,
+                    stage: 0,
+                    inStage2: false,
+                    inWater: false,
+                    isHiding: false,
+                    hideSpot: null,
+                    bobTimer: 0,
+                    isSprinting: false
+                };
+
+                this.monster = {
+                    x: 0,
+                    z: -19,
+                    yaw: 0,
+                    baseSpeed: cfg.monsterSpeed,
+                    currentSpeed: cfg.monsterSpeed,
+                    sightTimer: 0,
+                    canSeePlayer: false,
+                    searchTimer: 0,
+                    lastKnownX: null,
+                    lastKnownZ: null,
+                    waypointIndex: 0,
+                    path: [],
+                    pathRecalcTimer: 0,
+                    animTimer: 0,
+                    twitchTimer: 0,
+                    mesh: null,
+                    headGroup: null,
+                    eyeMat: null
+                };
+            }
+
+            addWallBox(x, z, w, d, mat, h = 3.8, yOffset = 0, solid = true) {
+                const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+                mesh.position.set(x, h / 2 + yOffset, z);
+                this.world.add(mesh);
+                if (solid) {
+                    this.colliders.push({
+                        minX: x - w / 2,
+                        maxX: x + w / 2,
+                        minZ: z - d / 2,
+                        maxZ: z + d / 2
+                    });
+                }
+                return mesh;
+            }
+
+            buildHouse() {
+                while (this.world.children.length > 0) {
+                    this.world.remove(this.world.children[0]);
+                }
+                this.colliders = [];
+                this.interactables = [];
+                this.pickups = [];
+                this.powerLeds = [];
+                this.stage2Tiles = [];
+                this.stage2Portal = null;
+                this.stage2WaterMesh = null;
+                this.stage3Doll = null;
+                this.stage4Tiles = [];
+                this.stage5Lasers = [];
+                this.homePlatformTimer = 3.5;
+
+                const tex = createTinyTextures();
+                const wallMat = new THREE.MeshLambertMaterial({ map: tex.wall });
+                const darkWoodMat = new THREE.MeshLambertMaterial({ color: 0x3b2314 });
+                const metalMat = new THREE.MeshLambertMaterial({ color: 0x4b5563 });
+                const wardrobeMat = new THREE.MeshLambertMaterial({ map: tex.wardrobe });
+
+                // Expanded Giant Mansion Footprint (52x52m for huge spacious rooms & grand hallways)
+                tex.floor.repeat.set(22, 22);
+                const floorMesh = new THREE.Mesh(
+                    new THREE.PlaneGeometry(52, 52),
+                    new THREE.MeshLambertMaterial({ map: tex.floor })
+                );
+                floorMesh.rotation.x = -Math.PI / 2;
+                this.world.add(floorMesh);
+
+                tex.ceiling.repeat.set(22, 22);
+                const ceilMesh = new THREE.Mesh(
+                    new THREE.PlaneGeometry(52, 52),
+                    new THREE.MeshLambertMaterial({ map: tex.ceiling })
+                );
+                ceilMesh.rotation.x = Math.PI / 2;
+                ceilMesh.position.y = 3.8;
+                this.world.add(ceilMesh);
+
+                // Exterior Perimeter Walls (52x52)
+                this.addWallBox(0, -26, 52.6, 0.6, wallMat);
+                this.addWallBox(-26, 0, 0.6, 52.6, wallMat);
+                this.addWallBox(26, 0, 0.6, 52.6, wallMat);
+                // South wall with Front Door opening at x = 0, z = 26
+                this.addWallBox(-14.0, 26, 24.6, 0.6, wallMat);
+                this.addWallBox(14.0, 26, 24.6, 0.6, wallMat);
+
+                // Front Exit Door (z = 25.9, x = 0)
+                this.exitDoorMesh = this.addWallBox(0, 25.9, 3.6, 0.35, new THREE.MeshLambertMaterial({ color: 0x7f1d1d }), 3.4, 0, true);
+
+                // Interior Room Partitions (Wide 3.4m doorways & huge wings)
+                // Foyer North Divider (z = 8.0, doorways at x = -16.0, x = 0, x = 16.0)
+                this.addWallBox(-22.0, 8.0, 8.0, 0.5, wallMat);
+                this.addWallBox(-8.0, 8.0, 12.6, 0.5, wallMat);
+                this.addWallBox(8.0, 8.0, 12.6, 0.5, wallMat);
+                this.addWallBox(22.0, 8.0, 8.0, 0.5, wallMat);
+
+                // Grand Central Hallway Side Walls (x = -6.0 & x = 6.0, wide doorways at z = 16.5, z = -1.5, z = -18.5)
+                this.addWallBox(-6.0, 22.0, 0.5, 8.0, wallMat);
+                this.addWallBox(-6.0, 6.5, 0.5, 13.0, wallMat);
+                this.addWallBox(-6.0, -10.0, 0.5, 13.0, wallMat);
+                this.addWallBox(-6.0, -23.5, 0.5, 5.0, wallMat);
+
+                this.addWallBox(6.0, 22.0, 0.5, 8.0, wallMat);
+                this.addWallBox(6.0, 6.5, 0.5, 13.0, wallMat);
+                this.addWallBox(6.0, -10.0, 0.5, 13.0, wallMat);
+                this.addWallBox(6.0, -23.5, 0.5, 5.0, wallMat);
+
+                // North Wing Divider (z = -9.0, doorways at x = -16.0 and x = 16.0)
+                this.addWallBox(-22.0, -9.0, 8.0, 0.5, wallMat);
+                this.addWallBox(-9.5, -9.0, 7.0, 0.5, wallMat);
+                this.addWallBox(9.5, -9.0, 7.0, 0.5, wallMat);
+                this.addWallBox(22.0, -9.0, 8.0, 0.5, wallMat);
+
+                // ================= FURNISHED BIG ROOMS & PROPS =================
+                // Grand Foyer Rug & Grandfather Clock
+                const rugMesh = new THREE.Mesh(
+                    new THREE.PlaneGeometry(7.5, 11.0),
+                    new THREE.MeshLambertMaterial({ map: tex.rug })
+                );
+                rugMesh.rotation.x = -Math.PI / 2;
+                rugMesh.position.set(0, 0.02, 17.5);
+                this.world.add(rugMesh);
+
+                // Grandfather Clock at (-5.2, 19.5)
+                this.addWallBox(-5.2, 19.5, 0.9, 1.1, darkWoodMat, 2.8, 0, true);
+                const clockFace = new THREE.Mesh(
+                    new THREE.CircleGeometry(0.35, 12),
+                    new THREE.MeshBasicMaterial({ color: 0xfef3c7 })
+                );
+                clockFace.rotation.y = Math.PI / 2;
+                clockFace.position.set(-4.73, 2.25, 19.5);
+                this.world.add(clockFace);
+                this.pendulumMesh = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.05, 0.72, 0.08),
+                    new THREE.MeshBasicMaterial({ color: 0xf59e0b })
+                );
+                this.pendulumMesh.position.set(-4.73, 1.45, 19.5);
+                this.world.add(this.pendulumMesh);
+
+                // Haunted Portrait in Foyer
+                const paintingMesh = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.08, 1.4, 1.2),
+                    new THREE.MeshBasicMaterial({ map: tex.painting })
+                );
+                paintingMesh.position.set(5.7, 1.95, 19.8);
+                this.world.add(paintingMesh);
+
+                // Huge Parlor (South-West Room: Sofas, Coffee Table, Flickering CRT TV)
+                this.addWallBox(-20.5, 17.5, 1.5, 5.2, new THREE.MeshLambertMaterial({ color: 0x7f1d1d }), 0.95, 0, true);
+                this.addWallBox(-17.5, 17.5, 1.2, 3.2, darkWoodMat, 0.48, 0, true);
+                this.addWallBox(-13.5, 17.5, 1.2, 1.6, darkWoodMat, 0.8, 0, true);
+                this.tvScreenMesh = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.95, 0.75, 1.05),
+                    new THREE.MeshBasicMaterial({ map: tex.tvStatic })
+                );
+                this.tvScreenMesh.position.set(-13.5, 1.2, 17.5);
+                this.world.add(this.tvScreenMesh);
+
+                // Huge Kitchen (South-East Room: Island, Counters, Fridge, Breaker Switch)
+                this.addWallBox(19.5, 23.0, 8.5, 1.2, metalMat, 0.95, 0, true);
+                this.addWallBox(16.0, 17.5, 4.5, 1.4, metalMat, 0.95, 0, true);
+                this.addWallBox(24.2, 15.5, 1.4, 1.6, new THREE.MeshLambertMaterial({ color: 0xd1d5db }), 2.5, 0, true);
+
+                // Grand Dining Hall (Mid-West Room: Long Banquet Table)
+                this.addWallBox(-16.5, -0.5, 2.8, 8.2, darkWoodMat, 0.88, 0, true);
+
+                // Grand Library (Mid-East Room: Towering Bookshelves)
+                const shelfMat = new THREE.MeshLambertMaterial({ map: tex.bookshelf });
+                this.addWallBox(14.5, -1.0, 1.0, 6.4, shelfMat, 3.1, 0, true);
+                this.addWallBox(20.5, -1.0, 1.0, 6.4, shelfMat, 3.1, 0, true);
+
+                // Big Study (North-West Room: Executive Desk & Wall Clue Paper)
+                this.addWallBox(-16.5, -17.5, 3.0, 1.6, darkWoodMat, 0.85, 0, true);
+
+                // Master Suite & Gallery (North-East Room: King Bed & Creepy Mannequins)
+                this.addWallBox(18.5, -19.5, 3.6, 4.2, new THREE.MeshLambertMaterial({ color: 0x4c1d95 }), 0.72, 0, true);
+                const mannequinBody = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.3, 0.24, 1.5, 8),
+                    new THREE.MeshLambertMaterial({ color: 0xd6d3d1 })
+                );
+                mannequinBody.position.set(22.5, 0.88, -12.5);
+                this.world.add(mannequinBody);
+                const mannequinHead = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.24, 8, 8),
+                    new THREE.MeshLambertMaterial({ color: 0xe7e5e4 })
+                );
+                mannequinHead.position.set(22.5, 1.8, -12.5);
+                this.world.add(mannequinHead);
+
+                // ================= ESCAPE PUZZLE INTERACTABLES =================
+                // 1. Front Door Power Box (x = -2.6, z = 25.4)
+                this.addWallBox(-2.6, 25.5, 0.9, 0.45, metalMat, 1.5, 0.4, false);
+                for (let i = 0; i < 4; i++) {
+                    const led = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.14, 0.14, 0.08),
+                        new THREE.MeshBasicMaterial({ color: 0x7f1d1d })
+                    );
+                    led.position.set(-2.88 + i * 0.19, 1.55, 25.25);
+                    this.world.add(led);
+                    this.powerLeds.push(led);
+                }
+
+                this.interactables.push({
+                    type: 'POWER_BOX',
+                    x: -2.6,
+                    z: 24.4,
+                    radius: 2.5,
+                    getPrompt: () => {
+                        if (this.player.doorUnlocked) return '[E] OPEN EXIT DOOR TO STAGE 2';
+                        if (this.player.carriedBatteries > 0) return `[E] INSERT BATTERY (${this.player.installedBatteries}/4)`;
+                        return `POWER BOX: ${this.player.installedBatteries}/4 CELLS`;
+                    }
+                });
+
+                // 2. Front Door Security Keypad (x = 2.6, z = 25.4)
+                this.addWallBox(2.6, 25.5, 0.65, 0.35, new THREE.MeshLambertMaterial({ color: 0x0284c7 }), 0.85, 0.9, false);
+                this.keypadScreenMesh = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.45, 0.25, 0.06),
+                    new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+                );
+                this.keypadScreenMesh.position.set(2.6, 1.45, 25.3);
+                this.world.add(this.keypadScreenMesh);
+
+                this.interactables.push({
+                    type: 'KEYPAD',
+                    x: 2.6,
+                    z: 24.4,
+                    radius: 2.5,
+                    getPrompt: () => this.player.keypadSolved ? 'SECURITY KEYPAD: UNLOCKED' : '[E] ENTER 4-DIGIT DOOR PIN'
+                });
+
+                // 3. Kitchen Main Breaker Switch (x = 25.4, z = 19.5)
+                this.breakerHandle = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.35, 0.75, 0.45),
+                    new THREE.MeshBasicMaterial({ color: 0xef4444 })
+                );
+                this.breakerHandle.position.set(25.5, 1.55, 19.5);
+                this.world.add(this.breakerHandle);
+
+                this.interactables.push({
+                    type: 'BREAKER',
+                    x: 24.3,
+                    z: 19.5,
+                    radius: 2.6,
+                    getPrompt: () => this.player.breakerFlipped ? 'MAIN BREAKER: POWER ON' : '[E] FLIP MAIN BREAKER SWITCH'
+                });
+
+                // 4. Wall-Mounted Clue Paper with the 4-Digit Security PIN
+                this.keypadCode = this.chapterConfig.code;
+                const paperCanvas = document.createElement('canvas');
+                paperCanvas.width = 128;
+                paperCanvas.height = 128;
+                const pCtx = paperCanvas.getContext('2d');
+                pCtx.fillStyle = '#fef3c7';
+                pCtx.fillRect(0, 0, 128, 128);
+                pCtx.strokeStyle = '#78350f';
+                pCtx.lineWidth = 6;
+                pCtx.strokeRect(4, 4, 120, 120);
+                pCtx.fillStyle = '#18181b';
+                pCtx.font = 'bold 18px monospace';
+                pCtx.textAlign = 'center';
+                pCtx.fillText('DOOR PIN:', 64, 44);
+                pCtx.fillStyle = '#b91c1c';
+                pCtx.font = 'bold 34px monospace';
+                pCtx.fillText(this.keypadCode, 64, 88);
+                const paperTex = new THREE.CanvasTexture(paperCanvas);
+                paperTex.magFilter = THREE.NearestFilter;
+
+                const notePos = this.chapter === 2
+                    ? { x: 6.32, z: -15.5, ix: 7.4, iz: -15.5 }
+                    : { x: -6.32, z: -15.5, ix: -7.4, iz: -15.5 };
+                const clueNote = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.06, 0.85, 0.75),
+                    new THREE.MeshBasicMaterial({ map: paperTex })
+                );
+                clueNote.position.set(notePos.x, 1.65, notePos.z);
+                this.world.add(clueNote);
+
+                this.interactables.push({
+                    type: 'CLUE_NOTE',
+                    x: notePos.ix,
+                    z: notePos.iz,
+                    radius: 2.6,
+                    getPrompt: () => `[E] INSPECT WALL PAPER (PIN: ${this.keypadCode})`
+                });
+
+                // ================= HIDING SPOTS (WARDROBES & UNDER BED) =================
+                const hidingLocations = [
+                    { name: 'Foyer Wardrobe', x: -23.8, z: 23.0, exitX: -22.2, exitZ: 23.0, exitYaw: -Math.PI / 2, isBed: false },
+                    { name: 'Dining Wardrobe', x: -24.5, z: -4.5, exitX: -22.8, exitZ: -4.5, exitYaw: -Math.PI / 2, isBed: false },
+                    { name: 'Library Wardrobe', x: 24.5, z: 3.5, exitX: 22.8, exitZ: 3.5, exitYaw: Math.PI / 2, isBed: false },
+                    { name: 'Study Wardrobe', x: -24.5, z: -22.5, exitX: -22.8, exitZ: -22.5, exitYaw: -Math.PI / 2, isBed: false },
+                    { name: 'Under Master Bed', x: 18.5, z: -19.5, exitX: 15.8, exitZ: -19.5, exitYaw: Math.PI / 2, isBed: true }
+                ];
+
+                hidingLocations.forEach((spot) => {
+                    if (!spot.isBed) {
+                        this.addWallBox(spot.x, spot.z, 1.4, 1.8, wardrobeMat, 2.8, 0, true);
+                    }
+                    this.interactables.push({
+                        type: 'HIDING_SPOT',
+                        spot,
+                        x: spot.exitX,
+                        z: spot.exitZ,
+                        radius: 2.5,
+                        getPrompt: () => `[E] HIDE (${spot.name.toUpperCase()})`
+                    });
+                });
+
+                // ================= 4 DOOR BATTERIES + MAG-LIGHT PICKUPS =================
+                const batterySets = {
+                    1: [
+                        { x: -19.5, z: 12.2 },
+                        { x: 22.5, z: 22.2 },
+                        { x: -16.5, z: -20.2 },
+                        { x: 21.8, z: -14.5 }
+                    ],
+                    2: [
+                        { x: -22.5, z: 13.5 },
+                        { x: 17.5, z: -4.2 },
+                        { x: -20.8, z: -3.8 },
+                        { x: 15.5, z: -22.5 }
+                    ],
+                    3: [
+                        { x: -12.8, z: 22.2 },
+                        { x: 22.8, z: 11.5 },
+                        { x: -21.5, z: -14.0 },
+                        { x: 22.5, z: -22.5 }
+                    ]
+                };
+
+                const batMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+                (batterySets[this.chapter] || batterySets[1]).forEach((pos) => {
+                    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.58, 0.48), batMat);
+                    mesh.position.set(pos.x, 0.45, pos.z);
+                    this.world.add(mesh);
+                    this.pickups.push({
+                        type: 'BATTERY',
+                        x: pos.x,
+                        z: pos.z,
+                        collected: false,
+                        mesh
+                    });
+                });
+
+                const magMesh = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.13, 0.15, 0.68, 8),
+                    new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+                );
+                magMesh.rotation.z = Math.PI / 2;
+                magMesh.position.set(17.5, 0.35, -4.5);
+                this.world.add(magMesh);
+                this.pickups.push({
+                    type: 'MAGLIGHT',
+                    x: 17.5,
+                    z: -4.5,
+                    collected: false,
+                    mesh: magMesh
+                });
+
+                this.buildHomeHub();
+            }
+
+            // ================= STAGE 0: 3D MULTIPLAYER SOCIAL HOME HUB =================
+            buildHomeHub() {
+                // Bright social lobby plaza north of the mansion (z = -62 to z = -32, width 30m)
+                const hubFloor = new THREE.Mesh(
+                    new THREE.PlaneGeometry(30.0, 30.0),
+                    new THREE.MeshLambertMaterial({ color: 0x1e293b })
+                );
+                hubFloor.rotation.x = -Math.PI / 2;
+                hubFloor.position.set(0, 0, -47.0);
+                this.world.add(hubFloor);
+
+                const hubWallMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
+                this.addWallBox(-15.3, -47.0, 0.6, 30.6, hubWallMat, 6.0, 0, true);
+                this.addWallBox(15.3, -47.0, 0.6, 30.6, hubWallMat, 6.0, 0, true);
+                this.addWallBox(0, -62.3, 31.2, 0.6, hubWallMat, 6.0, 0, true);
+                this.addWallBox(0, -31.7, 31.2, 0.6, hubWallMat, 6.0, 0, true);
+
+                // 5 Start Match Platforms for 1P, 2P, 3P, 4P, and 5P Squads
+                this.homePlatforms = [];
+                this.activeHomePlatform = null;
+                this.homePlatformTimer = 3.5;
+
+                const padConfigs = [
+                    { cap: 1, x: -10.8, z: -38.5, color: 0x38bdf8, label: '1 PLAYER' },
+                    { cap: 2, x: -5.4,  z: -38.5, color: 0x10b981, label: '2 PLAYERS' },
+                    { cap: 3, x: 0.0,   z: -38.5, color: 0xfbbf24, label: '3 PLAYERS' },
+                    { cap: 4, x: 5.4,   z: -38.5, color: 0xf97316, label: '4 PLAYERS' },
+                    { cap: 5, x: 10.8,  z: -38.5, color: 0xec4899, label: '5 PLAYERS' }
+                ];
+
+                padConfigs.forEach((cfg) => {
+                    const pad = { cap: cfg.cap, x: cfg.x, z: cfg.z, w: 4.3, d: 5.6, label: cfg.label };
+                    this.homePlatforms.push(pad);
+
+                    const padMesh = new THREE.Mesh(
+                        new THREE.BoxGeometry(pad.w, 0.26, pad.d),
+                        new THREE.MeshBasicMaterial({ color: cfg.color })
+                    );
+                    padMesh.position.set(pad.x, 0.13, pad.z);
+                    this.world.add(padMesh);
+
+                    // Floating Overhead Capacity Sign for Each Platform
+                    const signCanvas = document.createElement('canvas');
+                    signCanvas.width = 256;
+                    signCanvas.height = 128;
+                    const sCtx = signCanvas.getContext('2d');
+                    sCtx.fillStyle = '#09090b';
+                    sCtx.fillRect(0, 0, 256, 128);
+                    sCtx.strokeStyle = '#' + cfg.color.toString(16).padStart(6, '0');
+                    sCtx.lineWidth = 8;
+                    sCtx.strokeRect(4, 4, 248, 120);
+                    sCtx.fillStyle = '#ffffff';
+                    sCtx.font = 'bold 34px monospace';
+                    sCtx.textAlign = 'center';
+                    sCtx.fillText(cfg.label, 128, 56);
+                    sCtx.fillStyle = '#a7f3d0';
+                    sCtx.font = 'bold 20px monospace';
+                    sCtx.fillText(`0 / ${cfg.cap} READY`, 128, 96);
+                    const signTex = new THREE.CanvasTexture(signCanvas);
+                    const signSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTex }));
+                    signSprite.scale.set(4.2, 2.1, 1);
+                    signSprite.position.set(pad.x, 3.1, pad.z);
+                    this.world.add(signSprite);
+                });
+
+                // Friend Room Code Display Board on the Left Wall
+                const codeCanvas = document.createElement('canvas');
+                codeCanvas.width = 384;
+                codeCanvas.height = 128;
+                const cCtx = codeCanvas.getContext('2d');
+                cCtx.fillStyle = '#0c4a6e';
+                cCtx.fillRect(0, 0, 384, 128);
+                cCtx.fillStyle = '#7dd3fc';
+                cCtx.font = 'bold 28px monospace';
+                cCtx.textAlign = 'center';
+                cCtx.fillText('HOME HUB LOBBY', 192, 52);
+                cCtx.fillStyle = '#ffffff';
+                cCtx.font = 'bold 24px monospace';
+                cCtx.fillText('SHARE YOUR ROOM CODE!', 192, 92);
+                const codeTex = new THREE.CanvasTexture(codeCanvas);
+                const codeBoard = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.2, 2.2, 6.5),
+                    new THREE.MeshBasicMaterial({ map: codeTex })
+                );
+                codeBoard.position.set(-14.9, 2.4, -46.0);
+                this.world.add(codeBoard);
+            }
+
+            enterStage0HomeHub() {
+                this.player.stage = 0;
+                this.player.inStage2 = false;
+                this.player.inWater = false;
+                this.player.isHiding = false;
+                this.player.x = (Math.random() - 0.5) * 6;
+                this.player.z = -52.0;
+                this.player.y = 0;
+                this.player.vy = 0;
+                this.player.onGround = true;
+                this.player.yaw = Math.PI;
+                this.homePlatformTimer = 3.5;
+
+                this.scene.background.setHex(0x0b162c);
+                this.scene.fog = new THREE.Fog(0x0b162c, 22, 85);
+                this.ambientLight.color.setHex(0x93c5fd);
+                this.ambientLight.intensity = 1.25;
+                if (this.monster.mesh) this.monster.mesh.visible = false;
+                const badge = document.getElementById('squid-light-badge');
+                if (badge) badge.classList.add('hidden');
+                this.updateHUD();
+            }
+
+            isPlayerOnHomePlatform() {
+                const p = this.player;
+                if (!this.homePlatforms) return null;
+                for (let i = 0; i < this.homePlatforms.length; i++) {
+                    const pad = this.homePlatforms[i];
+                    if (Math.abs(p.x - pad.x) <= pad.w * 0.5 && Math.abs(p.z - pad.z) <= pad.d * 0.5) {
+                        return pad;
+                    }
+                }
+                return null;
+            }
+
+            launchFromHomeHub() {
+                this.audio.playPickup();
+                this.enterStage1Mansion();
+            }
+
+            enterStage1Mansion() {
+                this.player.stage = 1;
+                this.player.inStage2 = false;
+                this.player.inWater = false;
+                this.player.x = 0;
+                this.player.z = 16.5;
+                this.player.y = 0;
+                this.player.vy = 0;
+                this.player.onGround = true;
+                this.player.yaw = 0;
+
+                this.scene.background.setHex(this.chapterConfig.bg);
+                this.scene.fog = new THREE.Fog(this.chapterConfig.bg, 5.5, 25.0);
+                this.ambientLight.color.setHex(this.chapterConfig.ambColor);
+                this.ambientLight.intensity = this.chapterConfig.ambIntensity;
+                if (this.monster.mesh) this.monster.mesh.visible = true;
+                const badge = document.getElementById('squid-light-badge');
+                if (badge) badge.classList.add('hidden');
+                this.showSubtitle(`${this.chapterConfig.name}: Find 4 Batteries, flip the Breaker, and enter the Wall PIN!`, 4200);
+                this.updateHUD();
+            }
+
+            updateStage0HomeHub(dt) {
+                const p = this.player;
+                if (this.keys['Space'] && p.onGround) {
+                    p.vy = 7.2;
+                    p.onGround = false;
+                    this.audio.playClick();
+                }
+
+                p.vy -= 19.5 * dt;
+                p.y += p.vy * dt;
+                if (p.y <= 0) {
+                    p.y = 0;
+                    p.vy = 0;
+                    p.onGround = true;
+                }
+
+                // Check which of the 5 platforms (1P - 5P) the player is standing on
+                const pad = this.isPlayerOnHomePlatform();
+                this.activeHomePlatform = pad;
+
+                if (pad) {
+                    let onPadCount = 1;
+                    for (const [, entry] of this.mp.remotePlayers.entries()) {
+                        const rx = entry.mesh.position.x;
+                        const rz = entry.mesh.position.z;
+                        if (Math.abs(rx - pad.x) <= pad.w * 0.5 && Math.abs(rz - pad.z) <= pad.d * 0.5) {
+                            onPadCount++;
+                        }
+                    }
+                    this.homeOnPadCount = onPadCount;
+                    this.homeNeededCount = pad.cap;
+
+                    if (onPadCount >= pad.cap) {
+                        this.homePlatformTimer -= dt;
+                        if (this.homePlatformTimer <= 0) {
+                            this.mp.pushRoomUpdate({ matchStarted: true, matchStartId: Date.now() });
+                            this.launchFromHomeHub();
+                        }
+                    } else {
+                        this.homePlatformTimer = 3.5;
+                    }
+                } else {
+                    this.homePlatformTimer = 3.5;
+                    this.homeOnPadCount = 0;
+                    this.homeNeededCount = 1;
+                }
+            }
+
+            // ================= STAGE 5: SWEEPING LASER MAZE CORRIDOR =================
+            enterStage5LaserMaze() {
+                if (this.player.stage >= 5) return;
+                this.player.stage = 5;
+                this.player.y = 0;
+                this.player.vy = 0;
+                this.player.onGround = true;
+                this.audio.playPickup();
+
+                const badge = document.getElementById('squid-light-badge');
+                if (badge) badge.classList.add('hidden');
+
+                // High-Tech Crimson Laser Vault (z = 205 to z = 265, width 16m)
+                this.scene.background.setHex(0x14050a);
+                this.scene.fog = new THREE.Fog(0x14050a, 18, 75);
+                this.ambientLight.color.setHex(0xfda4af);
+                this.ambientLight.intensity = 0.95;
+
+                const vaultMat = new THREE.MeshLambertMaterial({ color: 0x18181b });
+                const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(16.0, 60.0), vaultMat);
+                floorMesh.rotation.x = -Math.PI / 2;
+                floorMesh.position.set(0, 0, 235.0);
+                this.world.add(floorMesh);
+
+                this.addWallBox(-8.3, 235.0, 0.6, 60.0, vaultMat, 5.0, 0, true);
+                this.addWallBox(8.3, 235.0, 0.6, 60.0, vaultMat, 5.0, 0, true);
+                this.addWallBox(0, 204.7, 16.6, 0.6, vaultMat, 5.0, 0, true);
+                this.addWallBox(0, 265.3, 16.6, 0.6, vaultMat, 5.0, 0, true);
+
+                // Moving Sweeping Laser Beams (Jump over low lasers or dodge side-to-side!)
+                this.stage5Lasers = [];
+                const laserMat = new THREE.MeshBasicMaterial({ color: 0xff0033 });
+                for (let i = 0; i < 7; i++) {
+                    const lz = 213.0 + i * 7.0;
+                    const isLowJumpLaser = i % 2 === 0;
+                    const beamMesh = new THREE.Mesh(
+                        new THREE.BoxGeometry(isLowJumpLaser ? 15.6 : 7.5, 0.24, 0.24),
+                        laserMat
+                    );
+                    beamMesh.position.set(0, isLowJumpLaser ? 0.55 : 1.35, lz);
+                    this.world.add(beamMesh);
+                    this.stage5Lasers.push({
+                        z: lz,
+                        low: isLowJumpLaser,
+                        speed: (i % 2 === 0 ? 1 : -1) * (2.6 + i * 0.25),
+                        phase: i * 1.1,
+                        mesh: beamMesh
+                    });
+                }
+
+                // Portal to Final Stage 6
+                const gate6 = new THREE.Mesh(
+                    new THREE.BoxGeometry(3.8, 3.2, 0.45),
+                    new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+                );
+                gate6.position.set(0, 1.6, 263.5);
+                this.world.add(gate6);
+
+                this.player.x = 0;
+                this.player.z = 207.0;
+                this.player.yaw = Math.PI;
+                this.showSubtitle('STAGE 5: LASER VAULT! Jump [SPACE] over low beams and dodge sweeping lasers!', 5000);
+                this.updateHUD();
+            }
+
+            updateStage5(dt) {
+                const p = this.player;
+                if (this.keys['Space'] && p.onGround) {
+                    p.vy = 7.6;
+                    p.onGround = false;
+                    this.audio.playClick();
+                }
+                p.vy -= 19.5 * dt;
+                p.y += p.vy * dt;
+                if (p.y <= 0) {
+                    p.y = 0;
+                    p.vy = 0;
+                    p.onGround = true;
+                }
+
+                for (let i = 0; i < this.stage5Lasers.length; i++) {
+                    const l = this.stage5Lasers[i];
+                    if (l.low) {
+                        l.mesh.position.z = l.z + Math.sin(this.elapsedTime * 2.4 + l.phase) * 2.2;
+                        if (!this.ownerPowers.godMode && Math.abs(p.z - l.mesh.position.z) < 0.38 && p.y < 0.65) {
+                            this.triggerJumpscare();
+                            return;
+                        }
+                    } else {
+                        l.mesh.position.x = Math.sin(this.elapsedTime * 2.1 + l.phase) * 4.0;
+                        if (!this.ownerPowers.godMode && Math.abs(p.z - l.z) < 0.38 && Math.abs(p.x - l.mesh.position.x) < 3.85) {
+                            this.triggerJumpscare();
+                            return;
+                        }
+                    }
+                }
+
+                if (p.z >= 261.8) {
+                    this.enterStage6FinalArena();
+                }
+            }
+
+            // ================= STAGE 6: FINAL GOLDEN CROWN TRIAL =================
+            enterStage6FinalArena() {
+                if (this.player.stage >= 6) return;
+                this.player.stage = 6;
+                this.player.y = 0;
+                this.player.vy = 0;
+                this.player.onGround = true;
+                this.stage6Charge = 0;
+                this.audio.playPickup();
+
+                // Royal Gold & Emerald Final Arena (z = 266 to z = 312, width 28m)
+                this.scene.background.setHex(0x161104);
+                this.scene.fog = new THREE.Fog(0x161104, 20, 80);
+                this.ambientLight.color.setHex(0xfde047);
+                this.ambientLight.intensity = 1.15;
+
+                const arenaMat = new THREE.MeshLambertMaterial({ color: 0x27272a });
+                const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(28.0, 46.0), arenaMat);
+                floorMesh.rotation.x = -Math.PI / 2;
+                floorMesh.position.set(0, 0, 289.0);
+                this.world.add(floorMesh);
+
+                this.addWallBox(-14.3, 289.0, 0.6, 46.0, arenaMat, 6.0, 0, true);
+                this.addWallBox(14.3, 289.0, 0.6, 46.0, arenaMat, 6.0, 0, true);
+                this.addWallBox(0, 265.7, 28.6, 0.6, arenaMat, 6.0, 0, true);
+                this.addWallBox(0, 312.3, 28.6, 0.6, arenaMat, 6.0, 0, true);
+
+                // Central Golden Crown Pedestal at (0, 290)
+                const crownPad = new THREE.Mesh(
+                    new THREE.CylinderGeometry(3.5, 4.0, 0.3, 16),
+                    new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+                );
+                crownPad.position.set(0, 0.15, 290.0);
+                this.world.add(crownPad);
+
+                this.stage6CrownMesh = new THREE.Mesh(
+                    new THREE.ConeGeometry(0.95, 1.25, 6),
+                    new THREE.MeshBasicMaterial({ color: 0xfef08a })
+                );
+                this.stage6CrownMesh.position.set(0, 2.2, 290.0);
+                this.world.add(this.stage6CrownMesh);
+
+                this.player.x = 0;
+                this.player.z = 270.0;
+                this.player.yaw = Math.PI;
+                this.showSubtitle('FINAL STAGE 6: STAND ON THE GOLDEN CROWN PEDESTAL TO CLAIM VICTORY!', 5000);
+                this.updateHUD();
+            }
+
+            updateStage6(dt) {
+                const p = this.player;
+                if (this.stage6CrownMesh) {
+                    this.stage6CrownMesh.rotation.y += dt * 2.5;
+                }
+                const dist = Math.hypot(p.x - 0, p.z - 290.0);
+                if (dist <= 3.8) {
+                    this.stage6Charge = Math.min(100, this.stage6Charge + 24 * dt);
+                    if (this.stage6Charge >= 100) {
+                        this.audio.playPickup();
+                        this.triggerVictory();
+                    }
+                }
+            }
+
+            canMoveTo(x, z, radius) {
+                for (let i = 0; i < this.colliders.length; i++) {
+                    const box = this.colliders[i];
+                    if (
+                        x + radius > box.minX &&
+                        x - radius < box.maxX &&
+                        z + radius > box.minZ &&
+                        z - radius < box.maxZ
+                    ) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+
+            buildNavGrid() {
+                this.gridSize = 54;
+                this.gridOffset = 27;
+                this.navGrid = new Uint8Array(this.gridSize * this.gridSize);
+                const clearance = 0.82;
+                for (let gz = 0; gz < this.gridSize; gz++) {
+                    for (let gx = 0; gx < this.gridSize; gx++) {
+                        const wx = gx - this.gridOffset + 0.5;
+                        const wz = gz - this.gridOffset + 0.5;
+                        this.navGrid[gz * this.gridSize + gx] = this.canMoveTo(wx, wz, clearance) ? 0 : 1;
+                    }
+                }
+            }
+
+            worldToGrid(wx, wz) {
+                const gx = Math.max(0, Math.min(this.gridSize - 1, Math.floor(wx + this.gridOffset)));
+                const gz = Math.max(0, Math.min(this.gridSize - 1, Math.floor(wz + this.gridOffset)));
+                if (this.navGrid[gz * this.gridSize + gx] === 0) return { gx, gz };
+                for (let r = 1; r <= 4; r++) {
+                    for (let dz = -r; dz <= r; dz++) {
+                        for (let dx = -r; dx <= r; dx++) {
+                            const nx = gx + dx;
+                            const nz = gz + dz;
+                            if (nx >= 0 && nx < this.gridSize && nz >= 0 && nz < this.gridSize) {
+                                if (this.navGrid[nz * this.gridSize + nx] === 0) {
+                                    return { gx: nx, gz: nz };
+                                }
+                            }
+                        }
+                    }
+                }
+                return { gx, gz };
+            }
+
+            findPath(startX, startZ, goalX, goalZ) {
+                const start = this.worldToGrid(startX, startZ);
+                const goal = this.worldToGrid(goalX, goalZ);
+                if (start.gx === goal.gx && start.gz === goal.gz) return [];
+
+                const total = this.gridSize * this.gridSize;
+                const cameFrom = new Int16Array(total).fill(-1);
+                const gScore = new Float32Array(total).fill(1e9);
+                const closed = new Uint8Array(total);
+                const startIdx = start.gz * this.gridSize + start.gx;
+                const goalIdx = goal.gz * this.gridSize + goal.gx;
+
+                gScore[startIdx] = 0;
+                const open = [startIdx];
+                const dirs = [
+                    [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
+                    [1, 1, 1.41], [-1, 1, 1.41], [1, -1, 1.41], [-1, -1, 1.41]
+                ];
+
+                while (open.length > 0) {
+                    let bestI = 0;
+                    let bestF = Infinity;
+                    for (let i = 0; i < open.length; i++) {
+                        const idx = open[i];
+                        const cx = idx % this.gridSize;
+                        const cz = (idx / this.gridSize) | 0;
+                        const f = gScore[idx] + Math.hypot(goal.gx - cx, goal.gz - cz);
+                        if (f < bestF) {
+                            bestF = f;
+                            bestI = i;
+                        }
+                    }
+
+                    const current = open[bestI];
+                    open.splice(bestI, 1);
+
+                    if (current === goalIdx) {
+                        const path = [];
+                        let curr = goalIdx;
+                        while (curr !== startIdx && curr !== -1) {
+                            const px = (curr % this.gridSize) - this.gridOffset + 0.5;
+                            const pz = ((curr / this.gridSize) | 0) - this.gridOffset + 0.5;
+                            path.push({ x: px, z: pz });
+                            curr = cameFrom[curr];
+                        }
+                        path.reverse();
+                        return path;
+                    }
+
+                    closed[current] = 1;
+                    const cx = current % this.gridSize;
+                    const cz = (current / this.gridSize) | 0;
+
+                    for (let d = 0; d < dirs.length; d++) {
+                        const nx = cx + dirs[d][0];
+                        const nz = cz + dirs[d][1];
+                        if (nx < 0 || nx >= this.gridSize || nz < 0 || nz >= this.gridSize) continue;
+                        const nIdx = nz * this.gridSize + nx;
+                        if (closed[nIdx] || this.navGrid[nIdx] === 1) continue;
+                        if (dirs[d][0] !== 0 && dirs[d][1] !== 0) {
+                            if (this.navGrid[cz * this.gridSize + nx] === 1 || this.navGrid[nz * this.gridSize + cx] === 1) {
+                                continue;
+                            }
+                        }
+                        const tentativeG = gScore[current] + dirs[d][2];
+                        if (tentativeG < gScore[nIdx]) {
+                            cameFrom[nIdx] = current;
+                            gScore[nIdx] = tentativeG;
+                            if (!open.includes(nIdx)) open.push(nIdx);
+                        }
+                    }
+                }
+                return [];
+            }
+
+            buildMonster() {
+                if (this.monster.mesh) {
+                    this.scene.remove(this.monster.mesh);
+                }
+                // Massive, towering 4-legged crawling horror scaled to fill hallways while fitting doorways
+                const group = new THREE.Group();
+                const fleshMat = new THREE.MeshLambertMaterial({ color: 0x121215 });
+                const paleSkinMat = new THREE.MeshLambertMaterial({ color: 0x71717a });
+                const bloodMat = new THREE.MeshLambertMaterial({ color: 0x7f1d1d });
+                this.monster.eyeMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+
+                const torso = new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.05, 2.75), fleshMat);
+                torso.position.set(0, 1.08, 0);
+                group.add(torso);
+
+                for (let z = -1.0; z <= 1.0; z += 0.5) {
+                    const rib = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.16, 0.16), paleSkinMat);
+                    rib.position.set(0, 1.05, z);
+                    group.add(rib);
+
+                    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.92, 5), bloodMat);
+                    spike.position.set(0, 1.92, z);
+                    spike.rotation.x = -0.35;
+                    group.add(spike);
+                }
+
+                const headGroup = new THREE.Group();
+                headGroup.position.set(0, 1.35, 1.62);
+                const skull = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.95, 1.12), paleSkinMat);
+                headGroup.add(skull);
+
+                const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.45, 0.92), bloodMat);
+                jaw.position.set(0, -0.52, 0.1);
+                jaw.rotation.x = 0.38;
+                headGroup.add(jaw);
+
+                const leftAntler = new THREE.Mesh(new THREE.ConeGeometry(0.12, 1.25, 5), paleSkinMat);
+                leftAntler.position.set(-0.42, 0.92, -0.1);
+                leftAntler.rotation.z = 0.35;
+                headGroup.add(leftAntler);
+
+                const rightAntler = new THREE.Mesh(new THREE.ConeGeometry(0.12, 1.25, 5), paleSkinMat);
+                rightAntler.position.set(0.42, 0.92, -0.1);
+                rightAntler.rotation.z = -0.35;
+                headGroup.add(rightAntler);
+
+                const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.15, 0.12), this.monster.eyeMat);
+                eyeL.position.set(-0.26, 0.14, 0.57);
+                headGroup.add(eyeL);
+
+                const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.15, 0.12), this.monster.eyeMat);
+                eyeR.position.set(0.26, 0.14, 0.57);
+                headGroup.add(eyeR);
+
+                group.add(headGroup);
+                this.monster.headGroup = headGroup;
+
+                this.monster.limbs = [];
+                const limbCoords = [
+                    { x: -0.92, z: 1.0 },
+                    { x: 0.92, z: 1.0 },
+                    { x: -0.92, z: -1.0 },
+                    { x: 0.92, z: -1.0 }
+                ];
+                limbCoords.forEach((lc) => {
+                    const limb = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.25, 0.32), fleshMat);
+                    limb.position.set(lc.x, 0.62, lc.z);
+                    group.add(limb);
+                    this.monster.limbs.push(limb);
+                });
+
+                group.position.set(this.monster.x, 0, this.monster.z);
+                this.scene.add(group);
+                this.monster.mesh = group;
+
+                this.patrolWaypoints = [
+                    { x: 0, z: -18.5 },
+                    { x: -16.0, z: -18.5 },
+                    { x: -16.0, z: -1.5 },
+                    { x: -16.0, z: 12.5 },
+                    { x: 0, z: 13.5 },
+                    { x: 16.0, z: 12.5 },
+                    { x: 16.0, z: -1.5 },
+                    { x: 16.0, z: -18.5 }
+                ];
+            }
+
+            hasLineOfSight(ax, az, bx, bz) {
+                const dist = Math.hypot(bx - ax, bz - az);
+                const steps = Math.max(8, Math.ceil(dist * 2.5));
+                for (let i = 1; i < steps; i++) {
+                    const t = i / steps;
+                    const px = ax + (bx - ax) * t;
+                    const pz = az + (bz - az) * t;
+                    for (let c = 0; c < this.colliders.length; c++) {
+                        const box = this.colliders[c];
+                        if (
+                            px > box.minX - 0.15 &&
+                            px < box.maxX + 0.15 &&
+                            pz > box.minZ - 0.15 &&
+                            pz < box.maxZ + 0.15
+                        ) {
+                            return false;
+                        }
+                    }
+                }
+                return true;
+            }
+
+            showSubtitle(text, duration = 2600) {
+                const el = document.getElementById('subtitle-box');
+                el.textContent = text;
+                el.style.opacity = '1';
+                if (this.subtitleTimeout) clearTimeout(this.subtitleTimeout);
+                this.subtitleTimeout = setTimeout(() => {
+                    el.style.opacity = '0';
+                }, duration);
+            }
+
+            checkAllTestsComplete() {
+                const p = this.player;
+                if (p.installedBatteries >= 4 && p.breakerFlipped && p.keypadSolved && !p.doorUnlocked) {
+                    p.doorUnlocked = true;
+                    this.exitDoorMesh.material.color.setHex(0x166534);
+                    this.showSubtitle('ALL 3 TESTS PASSED! OPEN THE EXIT DOOR FOR STAGE 2!', 3800);
+                }
+            }
+
+            enterStage2DontSplash() {
+                if (this.player.stage >= 2) return;
+                this.player.stage = 2;
+                this.player.inStage2 = true;
+                this.audio.playPickup();
+
+                // Remove exit door barrier & banish house monster during trials
+                this.exitDoorMesh.visible = false;
+                this.colliders = this.colliders.filter(c => !(c.minZ > 25.6 && c.maxZ < 26.2 && c.minX > -2.2 && c.maxX < 2.2));
+                if (this.monster.mesh) this.monster.mesh.visible = false;
+
+                // Moody flooded cavern lighting
+                this.scene.background.setHex(0x05131f);
+                this.scene.fog = new THREE.Fog(0x05131f, 16, 75);
+                this.ambientLight.color.setHex(0x7dd3fc);
+                this.ambientLight.intensity = 1.05;
+
+                // Build Huge Flooded Water Chamber beyond the front door (z = 26 to z = 82, width 34m)
+                const wallMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+                const platMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
+                const trimMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+
+                this.addWallBox(-17.3, 54.0, 0.6, 56.0, wallMat, 6.0, -1.0, true);
+                this.addWallBox(17.3, 54.0, 0.6, 56.0, wallMat, 6.0, -1.0, true);
+                this.addWallBox(-9.8, 26.0, 15.6, 0.6, wallMat, 6.0, -1.0, true);
+                this.addWallBox(9.8, 26.0, 15.6, 0.6, wallMat, 6.0, -1.0, true);
+
+                // Deep Glowing Water Floor across the whole room (y = -0.65)
+                this.stage2WaterMesh = new THREE.Mesh(
+                    new THREE.PlaneGeometry(34.0, 56.0),
+                    new THREE.MeshBasicMaterial({ color: 0x0369a1 })
+                );
+                this.stage2WaterMesh.rotation.x = -Math.PI / 2;
+                this.stage2WaterMesh.position.set(0, -0.65, 54.0);
+                this.world.add(this.stage2WaterMesh);
+
+                this.stage2Platforms = [];
+                const addPlatform = (x, z, w, d, h = 0.75, isStartOrEnd = false) => {
+                    const topY = -0.65 + h;
+                    const mesh = new THREE.Mesh(
+                        new THREE.BoxGeometry(w, h, d),
+                        isStartOrEnd ? wallMat : platMat
+                    );
+                    mesh.position.set(x, -0.65 + h / 2, z);
+                    this.world.add(mesh);
+
+                    const border = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.08, d + 0.08), trimMat);
+                    border.position.set(x, topY - 0.02, z);
+                    this.world.add(border);
+
+                    this.stage2Platforms.push({ x, z, w, d, topY });
+                };
+
+                addPlatform(0, 28.5, 11.0, 5.0, 0.75, true);
+                addPlatform(0, 79.0, 12.0, 6.0, 0.75, true);
+
+                const jumps = [
+                    { x: 0, z: 34.2, w: 3.6, d: 3.4 },
+                    { x: -4.2, z: 39.2, w: 3.4, d: 3.4 },
+                    { x: 2.5, z: 44.0, w: 3.4, d: 3.4 },
+                    { x: 7.2, z: 49.0, w: 3.2, d: 3.2 },
+                    { x: 1.8, z: 54.0, w: 3.4, d: 3.4 },
+                    { x: -4.8, z: 59.0, w: 3.2, d: 3.2 },
+                    { x: -1.0, z: 64.0, w: 3.4, d: 3.4 },
+                    { x: 3.8, z: 69.0, w: 3.2, d: 3.2 },
+                    { x: 0.0, z: 74.0, w: 3.4, d: 3.2 }
+                ];
+                jumps.forEach(j => addPlatform(j.x, j.z, j.w, j.d, 0.78, false));
+
+                // Gate Portal to Stage 3 (Red Light, Green Light)
+                this.stage2Portal = new THREE.Mesh(
+                    new THREE.BoxGeometry(3.6, 3.2, 0.45),
+                    new THREE.MeshBasicMaterial({ color: 0x22c55e })
+                );
+                this.stage2Portal.position.set(0, 1.6, 81.4);
+                this.world.add(this.stage2Portal);
+
+                // Fast Aquatic Monster that hunts ONLY when player touches the water
+                const wmGroup = new THREE.Group();
+                const finMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
+                const darkBodyMat = new THREE.MeshLambertMaterial({ color: 0x09090b });
+                const body = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.9, 3.2), darkBodyMat);
+                body.position.y = 0.25;
+                wmGroup.add(body);
+                const fin = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.35, 4), finMat);
+                fin.position.set(0, 1.05, -0.2);
+                fin.rotation.x = -0.35;
+                wmGroup.add(fin);
+                const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.16), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+                eyeL.position.set(-0.38, 0.52, 1.58);
+                wmGroup.add(eyeL);
+                const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.16), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+                eyeR.position.set(0.38, 0.52, 1.58);
+                wmGroup.add(eyeR);
+
+                wmGroup.position.set(0, -1.8, 56.0);
+                wmGroup.visible = false;
+                this.world.add(wmGroup);
+
+                this.waterMonster = {
+                    x: 0,
+                    z: 56.0,
+                    active: false,
+                    speed: 9.2,
+                    mesh: wmGroup
+                };
+
+                this.player.x = 0;
+                this.player.z = 27.5;
+                this.player.y = 0.1;
+                this.player.vy = 0;
+                this.player.onGround = true;
+                this.player.inWater = false;
+                this.player.yaw = Math.PI;
+                this.showSubtitle('STAGE 2: JUMP [SPACE] ACROSS THE PLATFORMS! DO NOT STAY IN THE WATER!', 4800);
+                this.updateHUD();
+            }
+
+            updateStage2(dt) {
+                const p = this.player;
+                const wm = this.waterMonster;
+                if (this.stage2WaterMesh) {
+                    this.stage2WaterMesh.position.y = -0.65 + Math.sin(this.elapsedTime * 3.2) * 0.03;
+                }
+
+                let floorY = -0.65;
+                let onDryPlatform = false;
+                for (let i = 0; i < this.stage2Platforms.length; i++) {
+                    const pl = this.stage2Platforms[i];
+                    if (
+                        Math.abs(p.x - pl.x) <= pl.w * 0.5 + 0.25 &&
+                        Math.abs(p.z - pl.z) <= pl.d * 0.5 + 0.25 &&
+                        p.y >= pl.topY - 0.35
+                    ) {
+                        floorY = pl.topY;
+                        onDryPlatform = true;
+                        break;
+                    }
+                }
+
+                if (this.keys['Space'] && p.onGround) {
+                    p.vy = 7.4;
+                    p.onGround = false;
+                    this.audio.playClick();
+                }
+
+                p.vy -= 19.5 * dt;
+                p.y += p.vy * dt;
+                if (p.y <= floorY) {
+                    p.y = floorY;
+                    p.vy = 0;
+                    p.onGround = true;
+                } else {
+                    p.onGround = false;
+                }
+
+                const touchingWater = !onDryPlatform && p.y <= -0.45 && p.z > 26.3;
+                if (touchingWater && !p.inWater) {
+                    p.inWater = true;
+                    this.audio.playStinger();
+                    this.showSubtitle('YOU TOUCHED THE WATER! GET BACK ON A PLATFORM!!', 2400);
+                    if (wm && !wm.active) {
+                        wm.active = true;
+                        const angle = Math.random() * Math.PI * 2;
+                        wm.x = Math.max(-15.5, Math.min(15.5, p.x + Math.cos(angle) * 14));
+                        wm.z = Math.max(28.0, Math.min(80.0, p.z + Math.sin(angle) * 14));
+                        wm.mesh.visible = true;
+                    }
+                } else if (!touchingWater && p.inWater && onDryPlatform) {
+                    p.inWater = false;
+                    this.showSubtitle('Back on dry platform — the water monster retreats!', 1800);
+                }
+
+                if (wm) {
+                    if (touchingWater) {
+                        wm.active = true;
+                        wm.mesh.visible = true;
+                        const dx = p.x - wm.x;
+                        const dz = p.z - wm.z;
+                        const dist = Math.hypot(dx, dz);
+                        if (dist > 0.05) {
+                            wm.x += (dx / dist) * wm.speed * dt;
+                            wm.z += (dz / dist) * wm.speed * dt;
+                            wm.mesh.rotation.y = Math.atan2(dx, dz);
+                        }
+                        wm.mesh.position.set(wm.x, -0.52 + Math.sin(this.elapsedTime * 18) * 0.06, wm.z);
+
+                        this.heartbeatTimer -= dt;
+                        if (this.heartbeatTimer <= 0) {
+                            this.audio.playHeartbeat(1.0);
+                            this.heartbeatTimer = 0.34;
+                        }
+
+                        if (!this.ownerPowers.godMode && dist < 1.55) {
+                            this.triggerJumpscare();
+                            return;
+                        }
+                    } else if (wm.active) {
+                        wm.mesh.position.y -= 2.4 * dt;
+                        if (wm.mesh.position.y <= -1.9) {
+                            wm.active = false;
+                            wm.mesh.visible = false;
+                        }
+                    }
+                }
+
+                // Advance to Stage 3: Squid Game Red Light, Green Light!
+                if (p.z >= 78.5 && onDryPlatform) {
+                    if (wm && wm.mesh) wm.mesh.visible = false;
+                    this.enterStage3RedLightGreenLight();
+                }
+            }
+
+            // ================= STAGE 3: SQUID GAME — RED LIGHT, GREEN LIGHT =================
+            enterStage3RedLightGreenLight() {
+                if (this.player.stage >= 3) return;
+                this.player.stage = 3;
+                this.player.inStage2 = false;
+                this.player.inWater = false;
+                this.player.y = 0;
+                this.player.vy = 0;
+                this.player.onGround = true;
+                this.audio.playPickup();
+
+                // Bright sandy arena lighting
+                this.scene.background.setHex(0x1f1916);
+                this.scene.fog = new THREE.Fog(0x1f1916, 22, 85);
+                this.ambientLight.color.setHex(0xfef3c7);
+                this.ambientLight.intensity = 1.15;
+
+                const arenaWallMat = new THREE.MeshLambertMaterial({ color: 0x991b1b });
+                const sandMat = new THREE.MeshLambertMaterial({ color: 0xd6b88d });
+
+                // Giant Courtyard from z = 82 to z = 148 (width 34m)
+                const sandFloor = new THREE.Mesh(new THREE.PlaneGeometry(34.0, 66.0), sandMat);
+                sandFloor.rotation.x = -Math.PI / 2;
+                sandFloor.position.set(0, 0, 115.0);
+                this.world.add(sandFloor);
+
+                this.addWallBox(-17.3, 115.0, 0.6, 66.0, arenaWallMat, 7.0, 0, true);
+                this.addWallBox(17.3, 115.0, 0.6, 66.0, arenaWallMat, 7.0, 0, true);
+                this.addWallBox(-9.8, 82.0, 15.6, 0.6, arenaWallMat, 7.0, 0, true);
+                this.addWallBox(9.8, 82.0, 15.6, 0.6, arenaWallMat, 7.0, 0, true);
+
+                // Red Finish Line across z = 140
+                const finishLine = new THREE.Mesh(
+                    new THREE.PlaneGeometry(34.0, 1.2),
+                    new THREE.MeshBasicMaterial({ color: 0xdc2626 })
+                );
+                finishLine.rotation.x = -Math.PI / 2;
+                finishLine.position.set(0, 0.03, 140.0);
+                this.world.add(finishLine);
+
+                // Giant Animatronic Squid Doll at z = 144
+                const dollGroup = new THREE.Group();
+                const dress = new THREE.Mesh(
+                    new THREE.ConeGeometry(1.8, 4.4, 8),
+                    new THREE.MeshLambertMaterial({ color: 0xea580c })
+                );
+                dress.position.y = 2.2;
+                dollGroup.add(dress);
+                const shirt = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.95, 1.15, 1.8, 8),
+                    new THREE.MeshLambertMaterial({ color: 0xfacc15 })
+                );
+                shirt.position.y = 4.6;
+                dollGroup.add(shirt);
+
+                const headGroup = new THREE.Group();
+                headGroup.position.y = 6.3;
+                const head = new THREE.Mesh(
+                    new THREE.SphereGeometry(1.15, 12, 12),
+                    new THREE.MeshLambertMaterial({ color: 0xfde68a })
+                );
+                headGroup.add(head);
+                const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 0.2), new THREE.MeshBasicMaterial({ color: 0xdc2626 }));
+                eyeL.position.set(-0.42, 0.15, 1.05);
+                headGroup.add(eyeL);
+                const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 0.2), new THREE.MeshBasicMaterial({ color: 0xdc2626 }));
+                eyeR.position.set(0.42, 0.15, 1.05);
+                headGroup.add(eyeR);
+                dollGroup.add(headGroup);
+
+                dollGroup.position.set(0, 0, 144.5);
+                this.world.add(dollGroup);
+
+                this.squidState = {
+                    isRedLight: false,
+                    timer: 3.4,
+                    dollGroup,
+                    headGroup,
+                    lastX: 0,
+                    lastZ: 83.5,
+                    warningPlayed: false
+                };
+
+                this.player.x = 0;
+                this.player.z = 83.5;
+                this.player.yaw = Math.PI;
+                this.showSubtitle('STAGE 3: RED LIGHT, GREEN LIGHT! Cross the red line—FREEZE on RED LIGHT!', 5200);
+                this.updateHUD();
+            }
+
+            updateStage3(dt) {
+                const p = this.player;
+                const sq = this.squidState;
+                if (!sq) return;
+
+                sq.timer -= dt;
+                // Warning chime right before Red Light turns on
+                if (!sq.isRedLight && sq.timer < 0.85 && !sq.warningPlayed) {
+                    sq.warningPlayed = true;
+                    this.audio.playClick();
+                }
+
+                if (sq.timer <= 0) {
+                    sq.isRedLight = !sq.isRedLight;
+                    sq.warningPlayed = false;
+                    if (sq.isRedLight) {
+                        sq.timer = 2.3 + Math.random() * 1.4;
+                        sq.lastX = p.x;
+                        sq.lastZ = p.z;
+                        this.audio.playStinger();
+                    } else {
+                        sq.timer = 2.6 + Math.random() * 1.8;
+                        this.audio.playPickup();
+                    }
+                }
+
+                // Rotate doll's head toward players on Red Light, away on Green Light
+                const targetRot = sq.isRedLight ? Math.PI : 0;
+                sq.headGroup.rotation.y += (targetRot - sq.headGroup.rotation.y) * Math.min(1, dt * 14);
+
+                // Detect movement during RED LIGHT
+                if (sq.isRedLight) {
+                    const moved = Math.hypot(p.x - sq.lastX, p.z - sq.lastZ);
+                    if (!this.ownerPowers.godMode && moved > 0.22) {
+                        this.triggerJumpscare();
+                        return;
+                    }
+                }
+
+                // Crossed the Red Finish Line!
+                if (p.z >= 140.2) {
+                    this.enterStage4GlassBridge();
+                }
+            }
+
+            // ================= STAGE 4: SQUID GAME — GLASS STEPPING STONES =================
+            enterStage4GlassBridge() {
+                if (this.player.stage >= 4) return;
+                this.player.stage = 4;
+                this.player.y = 0.1;
+                this.player.vy = 0;
+                this.player.onGround = true;
+                this.audio.playPickup();
+
+                const badge = document.getElementById('squid-light-badge');
+                if (badge) badge.classList.add('hidden');
+
+                // Neon Pink/Purple Squid Game Glass Bridge Arena (z = 148 to z = 204)
+                this.scene.background.setHex(0x13071c);
+                this.scene.fog = new THREE.Fog(0x13071c, 18, 76);
+                this.ambientLight.color.setHex(0xf472b6);
+                this.ambientLight.intensity = 1.05;
+
+                const wallMat = new THREE.MeshLambertMaterial({ color: 0x1e1b4b });
+                const deckMat = new THREE.MeshLambertMaterial({ color: 0x312e81 });
+                const glassMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.65 });
+                const railMat = new THREE.MeshBasicMaterial({ color: 0xec4899 });
+
+                this.addWallBox(-14.3, 176.0, 0.6, 56.0, wallMat, 8.0, -3.0, true);
+                this.addWallBox(14.3, 176.0, 0.6, 56.0, wallMat, 8.0, -3.0, true);
+                this.addWallBox(-7.8, 148.0, 12.6, 0.6, wallMat, 8.0, -3.0, true);
+                this.addWallBox(7.8, 148.0, 12.6, 0.6, wallMat, 8.0, -3.0, true);
+                this.addWallBox(0, 204.3, 29.2, 0.6, wallMat, 8.0, -3.0, true);
+
+                // Start & Final Victory Platforms
+                this.stage4Decks = [
+                    { x: 0, z: 151.0, w: 10.0, d: 5.5, topY: 0.1 },
+                    { x: 0, z: 200.0, w: 11.0, d: 6.5, topY: 0.1 }
+                ];
+                this.stage4Decks.forEach((dk) => {
+                    const m = new THREE.Mesh(new THREE.BoxGeometry(dk.w, 1.2, dk.d), deckMat);
+                    m.position.set(dk.x, dk.topY - 0.6, dk.z);
+                    this.world.add(m);
+                });
+
+                // Side rails along the glass bridge
+                this.addWallBox(-5.2, 176.0, 0.18, 46.0, railMat, 0.25, 0, false);
+                this.addWallBox(0, 176.0, 0.18, 46.0, railMat, 0.25, 0, false);
+                this.addWallBox(5.2, 176.0, 0.18, 46.0, railMat, 0.25, 0, false);
+
+                // 8 Pairs of Left/Right Glass Stepping Stones (1 tempered safe, 1 fragile trap per row)
+                this.stage4Tiles = [];
+                for (let row = 0; row < 8; row++) {
+                    const tz = 156.5 + row * 5.0;
+                    const leftSafe = Math.random() < 0.5;
+                    [-2.6, 2.6].forEach((tx, idx) => {
+                        const isSafe = idx === 0 ? leftSafe : !leftSafe;
+                        const tileMesh = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.22, 3.6), glassMat.clone());
+                        tileMesh.position.set(tx, 0.0, tz);
+                        this.world.add(tileMesh);
+                        this.stage4Tiles.push({
+                            x: tx,
+                            z: tz,
+                            w: 3.6,
+                            d: 3.6,
+                            topY: 0.1,
+                            isSafe,
+                            shattered: false,
+                            mesh: tileMesh
+                        });
+                    });
+                }
+
+                // Final Green Escape Portal at z = 202.2
+                const finalPortal = new THREE.Mesh(
+                    new THREE.BoxGeometry(4.0, 3.4, 0.5),
+                    new THREE.MeshBasicMaterial({ color: 0x22c55e })
+                );
+                finalPortal.position.set(0, 1.8, 202.4);
+                this.world.add(finalPortal);
+
+                this.player.x = 0;
+                this.player.z = 149.8;
+                this.player.yaw = Math.PI;
+                this.showSubtitle('FINAL STAGE 4: GLASS STEPPING STONES! Jump [SPACE] across the safe glass panels!', 5200);
+                this.updateHUD();
+            }
+
+            updateStage4(dt) {
+                const p = this.player;
+                let floorY = -4.5;
+                let onSolidGround = false;
+
+                // Check start/end decks
+                for (let i = 0; i < this.stage4Decks.length; i++) {
+                    const dk = this.stage4Decks[i];
+                    if (Math.abs(p.x - dk.x) <= dk.w * 0.5 + 0.25 && Math.abs(p.z - dk.z) <= dk.d * 0.5 + 0.25 && p.y >= dk.topY - 0.35) {
+                        floorY = dk.topY;
+                        onSolidGround = true;
+                        break;
+                    }
+                }
+
+                // Check glass tiles
+                if (!onSolidGround) {
+                    for (let i = 0; i < this.stage4Tiles.length; i++) {
+                        const t = this.stage4Tiles[i];
+                        if (t.shattered) continue;
+                        if (Math.abs(p.x - t.x) <= t.w * 0.5 + 0.2 && Math.abs(p.z - t.z) <= t.d * 0.5 + 0.2 && p.y >= t.topY - 0.35) {
+                            if (t.isSafe || this.ownerPowers.godMode) {
+                                floorY = t.topY;
+                                onSolidGround = true;
+                                t.mesh.material.color.setHex(0x22c55e);
+                            } else {
+                                // Fragile glass shatters!
+                                t.shattered = true;
+                                t.mesh.visible = false;
+                                this.audio.playStinger();
+                                this.showSubtitle('GLASS SHATTERED!!', 1600);
+                            }
+                            break;
+                        }
+                    }
+                }
+
+                if (this.keys['Space'] && p.onGround) {
+                    p.vy = 7.4;
+                    p.onGround = false;
+                    this.audio.playClick();
+                }
+
+                p.vy -= 19.5 * dt;
+                p.y += p.vy * dt;
+                if (p.y <= floorY) {
+                    p.y = floorY;
+                    p.vy = 0;
+                    p.onGround = true;
+                } else {
+                    p.onGround = false;
+                }
+
+                // Fell into the abyss below the glass bridge
+                if (p.y <= -2.2) {
+                    if (this.ownerPowers.godMode) {
+                        p.x = 0; p.z = 150.0; p.y = 0.2; p.vy = 0;
+                    } else {
+                        this.triggerJumpscare();
+                        return;
+                    }
+                }
+
+                // Reached the final exit portal!
+                if (p.z >= 199.5 && onSolidGround) {
+                    this.audio.playPickup();
+                    this.triggerVictory();
+                }
+            }
+
+            handleInteract() {
+                if (this.state !== 'PLAYING') return;
+                const p = this.player;
+
+                // Exit hiding spot if currently hiding
+                if (p.isHiding && p.hideSpot) {
+                    p.isHiding = false;
+                    p.x = p.hideSpot.exitX;
+                    p.z = p.hideSpot.exitZ;
+                    p.yaw = p.hideSpot.exitYaw;
+                    p.hideSpot = null;
+                    document.getElementById('hide-vignette').style.opacity = '0';
+                    this.audio.playHideDoor();
+                    this.showSubtitle('Stepped out of hiding.', 1400);
+                    return;
+                }
+
+                // Check nearby interactables
+                let bestTarget = null;
+                let bestDist = Infinity;
+                for (let i = 0; i < this.interactables.length; i++) {
+                    const item = this.interactables[i];
+                    const d = Math.hypot(p.x - item.x, p.z - item.z);
+                    if (d <= item.radius && d < bestDist) {
+                        bestDist = d;
+                        bestTarget = item;
+                    }
+                }
+
+                if (!bestTarget) return;
+
+                if (bestTarget.type === 'HIDING_SPOT') {
+                    p.isHiding = true;
+                    p.hideSpot = bestTarget.spot;
+                    p.x = bestTarget.spot.x;
+                    p.z = bestTarget.spot.z;
+                    p.yaw = bestTarget.spot.exitYaw;
+                    document.getElementById('hide-vignette').style.opacity = '1';
+                    this.audio.playHideDoor();
+                    this.showSubtitle(`Hidden inside ${bestTarget.spot.name}. The crawler cannot reach you.`, 2400);
+                } else if (bestTarget.type === 'POWER_BOX') {
+                    if (p.doorUnlocked) {
+                        this.enterStage2DontSplash();
+                    } else if (p.carriedBatteries > 0) {
+                        p.installedBatteries += p.carriedBatteries;
+                        p.carriedBatteries = 0;
+                        this.audio.playPickup();
+                        for (let i = 0; i < this.powerLeds.length; i++) {
+                            if (i < p.installedBatteries) {
+                                this.powerLeds[i].material.color.setHex(0x22c55e);
+                            }
+                        }
+                        this.monster.baseSpeed += 0.22;
+                        this.showSubtitle(`Installed battery (${p.installedBatteries}/4). The crawler grows restless...`, 2400);
+                        this.checkAllTestsComplete();
+                        this.mp.pushRoomUpdate();
+                    } else {
+                        this.audio.playClick();
+                        this.showSubtitle(`Power Box needs ${4 - p.installedBatteries} more Door Batteries.`, 2000);
+                    }
+                } else if (bestTarget.type === 'BREAKER') {
+                    if (!p.breakerFlipped) {
+                        p.breakerFlipped = true;
+                        this.breakerHandle.material.color.setHex(0x22c55e);
+                        this.ambientLight.intensity += 0.22;
+                        this.audio.playPickup();
+                        this.showSubtitle('Main Breaker ON! Emergency house power restored.', 2400);
+                        this.checkAllTestsComplete();
+                        this.mp.pushRoomUpdate();
+                    } else {
+                        this.audio.playClick();
+                    }
+                } else if (bestTarget.type === 'CLUE_NOTE') {
+                    this.audio.playClick();
+                    this.showSubtitle(`Wall Paper Note: "EXIT SECURITY PIN IS ${this.keypadCode}"`, 3800);
+                } else if (bestTarget.type === 'KEYPAD') {
+                    if (p.keypadSolved) {
+                        this.audio.playClick();
+                        this.showSubtitle('Keypad already unlocked!', 1600);
+                    } else {
+                        this.openKeypad();
+                    }
+                }
+            }
+
+            openKeypad() {
+                this.state = 'KEYPAD';
+                this.enteredPin = '';
+                document.getElementById('keypad-display').textContent = '----';
+                document.getElementById('keypad-modal').classList.remove('hidden');
+                document.getElementById('keypad-modal').classList.add('flex');
+                try {
+                    if (document.pointerLockElement) document.exitPointerLock();
+                } catch (e) {}
+            }
+
+            closeKeypad() {
+                document.getElementById('keypad-modal').classList.add('hidden');
+                document.getElementById('keypad-modal').classList.remove('flex');
+                if (this.state === 'KEYPAD') {
+                    this.state = 'PLAYING';
+                }
+            }
+
+            pressKeypadDigit(d) {
+                if (this.state !== 'KEYPAD') return;
+                this.audio.playClick();
+                if (this.enteredPin.length < 4) {
+                    this.enteredPin += d;
+                    document.getElementById('keypad-display').textContent = this.enteredPin.padEnd(4, '-');
+                }
+                if (this.enteredPin.length === 4) {
+                    if (this.enteredPin === this.keypadCode) {
+                        this.player.keypadSolved = true;
+                        this.keypadScreenMesh.material.color.setHex(0x22c55e);
+                        this.audio.playPickup();
+                        this.closeKeypad();
+                        this.showSubtitle('KEYPAD ACCEPTED! Security lock disengaged.', 2600);
+                        this.checkAllTestsComplete();
+                        this.mp.pushRoomUpdate();
+                    } else {
+                        this.audio.playStinger();
+                        document.getElementById('keypad-display').textContent = 'ERR!';
+                        setTimeout(() => {
+                            this.enteredPin = '';
+                            document.getElementById('keypad-display').textContent = '----';
+                        }, 550);
+                    }
+                }
+            }
+
+            updatePlayer(dt) {
+                const p = this.player;
+
+                // Pickups auto-collect when walked near
+                for (let i = 0; i < this.pickups.length; i++) {
+                    const item = this.pickups[i];
+                    if (item.collected) continue;
+                    item.mesh.rotation.y += dt * 2.2;
+                    if (Math.hypot(p.x - item.x, p.z - item.z) < 1.25) {
+                        item.collected = true;
+                        item.mesh.visible = false;
+                        this.audio.playPickup();
+                        if (item.type === 'BATTERY') {
+                            p.carriedBatteries++;
+                            this.showSubtitle(`Picked up Heavy Door Battery (${p.carriedBatteries} in bag).`, 2200);
+                        } else if (item.type === 'MAGLIGHT') {
+                            p.hasMagLight = true;
+                            p.battery = 100;
+                            this.showSubtitle('Found High-Lumen Mag-Light! Wider, brighter beam.', 2600);
+                        }
+                    }
+                }
+
+                // Keyboard Turning Support
+                const turnSpeed = 2.1;
+                if (this.keys['ArrowLeft']) p.yaw += turnSpeed * dt;
+                if (this.keys['ArrowRight']) p.yaw -= turnSpeed * dt;
+
+                if (p.isHiding) {
+                    p.stamina = Math.min(100, p.stamina + 22 * dt);
+                    this.camera.position.set(p.x, p.hideSpot && p.hideSpot.isBed ? 0.55 : 1.55, p.z);
+                    this.camera.rotation.set(p.pitch, p.yaw, 0);
+                    this.flashlight.position.copy(this.camera.position);
+                    this.flashlight.intensity = 0.25;
+                    return;
+                }
+
+                let moveForward = 0;
+                let moveRight = 0;
+                if (this.keys['KeyW'] || this.keys['ArrowUp']) moveForward += 1;
+                if (this.keys['KeyS'] || this.keys['ArrowDown']) moveForward -= 1;
+                if (this.keys['KeyD']) moveRight += 1;
+                if (this.keys['KeyA']) moveRight -= 1;
+
+                const isMoving = moveForward !== 0 || moveRight !== 0;
+                const wantsSprint = (this.keys['ShiftLeft'] || this.keys['ShiftRight']) && isMoving && p.stamina > 2;
+                p.isSprinting = wantsSprint;
+
+                if (wantsSprint) {
+                    p.stamina = this.ownerPowers.godMode ? 100 : Math.max(0, p.stamina - 28 * dt);
+                } else {
+                    p.stamina = Math.min(100, p.stamina + 16 * dt);
+                }
+
+                const baseWalk = this.ownerPowers.superSpeed ? 7.8 : (p.inWater ? 2.5 : 3.9);
+                const baseRun = this.ownerPowers.superSpeed ? 11.5 : (p.inWater ? 3.3 : 6.4);
+                const speed = wantsSprint ? baseRun : baseWalk;
+                if (isMoving) {
+                    const len = Math.hypot(moveForward, moveRight);
+                    const nf = moveForward / len;
+                    const nr = moveRight / len;
+                    const sin = Math.sin(p.yaw);
+                    const cos = Math.cos(p.yaw);
+                    const vx = (-sin * nf + cos * nr) * speed * dt;
+                    const vz = (-cos * nf - sin * nr) * speed * dt;
+
+                    if (this.canMoveTo(p.x + vx, p.z, p.radius)) p.x += vx;
+                    if (this.canMoveTo(p.x, p.z + vz, p.radius)) p.z += vz;
+
+                    p.bobTimer += dt * (wantsSprint ? 13 : 8.5);
+                    this.stepTimer -= dt;
+                    if (this.stepTimer <= 0) {
+                        this.audio.playFootstep(wantsSprint);
+                        this.stepTimer = wantsSprint ? 0.32 : 0.48;
+                    }
+                } else {
+                    p.bobTimer = 0;
+                }
+
+                // Flashlight battery drain & recharge
+                if (p.flashlightOn) {
+                    const drain = this.ownerPowers.godMode ? 0 : (p.hasMagLight ? 1.1 : 1.7);
+                    p.battery = Math.max(0, p.battery - drain * dt);
+                    if (p.battery <= 0) p.flashlightOn = false;
+                } else {
+                    p.battery = Math.min(100, p.battery + 6.5 * dt);
+                }
+                const bobY = isMoving && p.onGround ? Math.sin(p.bobTimer) * 0.06 : 0;
+                const eyeHeight = (p.stage === 2 || p.stage === 4 || p.stage === 5 ? p.y : 0) + 1.65 + bobY;
+                this.camera.position.set(p.x, eyeHeight, p.z);
+                this.camera.rotation.set(p.pitch, p.yaw, 0);
+
+                // Flashlight beam & close-monster interference
+                const distToMonster = Math.hypot(p.x - this.monster.x, p.z - this.monster.z);
+                const beamDist = p.hasMagLight ? 34 : 25;
+                let beamIntensity = p.flashlightOn && p.battery > 0 ? (p.hasMagLight ? 3.8 : 3.0) : 0.65;
+                if (p.flashlightOn && p.battery > 0 && p.stage === 1 && distToMonster < 10.5 && Math.random() < 0.22) {
+                    beamIntensity *= 0.25;
+                }
+                this.flashlight.distance = beamDist;
+                this.flashlight.intensity = beamIntensity;
+                this.flashlight.position.set(
+                    p.x - Math.sin(p.yaw) * 0.45,
+                    eyeHeight - 0.1,
+                    p.z - Math.cos(p.yaw) * 0.45
+                );
+            }
+
+            updateMonster(dt) {
+                if (this.player.stage !== 1) return;
+                if (this.ownerPowers.freezeMonster) return;
+                const m = this.monster;
+                const p = this.player;
+                const distToPlayer = Math.hypot(p.x - m.x, p.z - m.z);
+
+                // Player is completely safe when hidden inside a wardrobe or under the bed
+                if (p.isHiding) {
+                    m.canSeePlayer = false;
+                    m.sightTimer = Math.max(0, m.sightTimer - dt * 1.6);
+                    if (m.searchTimer > 0) {
+                        m.searchTimer = Math.max(0, m.searchTimer - dt * 1.5);
+                    }
+                } else {
+                    const clearSight = distToPlayer < 22 && this.hasLineOfSight(m.x, m.z, p.x, p.z);
+                    const heardSprint = p.isSprinting && distToPlayer < 14;
+                    const sawLightBeam = p.flashlightOn && p.battery > 0 && clearSight && distToPlayer < 20;
+
+                    if (clearSight) {
+                        if (!m.canSeePlayer) {
+                            this.audio.playStinger();
+                        }
+                        m.canSeePlayer = true;
+                        m.sightTimer += dt;
+                        m.lastKnownX = p.x;
+                        m.lastKnownZ = p.z;
+                        m.searchTimer = 6.0;
+                    } else {
+                        m.canSeePlayer = false;
+                        m.sightTimer = Math.max(0, m.sightTimer - dt * 0.85);
+                        if (heardSprint || sawLightBeam) {
+                            m.lastKnownX = p.x;
+                            m.lastKnownZ = p.z;
+                            m.searchTimer = 5.0;
+                        }
+                    }
+                }
+
+                // Speed escalation while in line of sight
+                if (m.canSeePlayer) {
+                    m.currentSpeed = Math.min(m.baseSpeed + 3.4, m.baseSpeed + m.sightTimer * 0.55);
+                } else {
+                    m.currentSpeed = m.baseSpeed;
+                }
+
+                // Determine navigation goal
+                let goalX = this.patrolWaypoints[m.waypointIndex].x;
+                let goalZ = this.patrolWaypoints[m.waypointIndex].z;
+
+                if (m.canSeePlayer) {
+                    goalX = p.x;
+                    goalZ = p.z;
+                } else if (m.searchTimer > 0 && m.lastKnownX !== null) {
+                    m.searchTimer -= dt;
+                    goalX = m.lastKnownX;
+                    goalZ = m.lastKnownZ;
+                    if (Math.hypot(m.x - goalX, m.z - goalZ) < 1.35) {
+                        m.searchTimer = 0;
+                        m.lastKnownX = null;
+                    }
+                } else if (Math.hypot(m.x - goalX, m.z - goalZ) < 1.6) {
+                    m.waypointIndex = (m.waypointIndex + 1) % this.patrolWaypoints.length;
+                    goalX = this.patrolWaypoints[m.waypointIndex].x;
+                    goalZ = this.patrolWaypoints[m.waypointIndex].z;
+                }
+
+                // Recalculate A* path periodically
+                m.pathRecalcTimer -= dt;
+                if (m.pathRecalcTimer <= 0 || m.path.length === 0) {
+                    m.path = this.findPath(m.x, m.z, goalX, goalZ);
+                    m.pathRecalcTimer = m.canSeePlayer ? 0.25 : 0.65;
+                }
+
+                let steerX = goalX;
+                let steerZ = goalZ;
+                if (m.path.length > 0) {
+                    steerX = m.path[0].x;
+                    steerZ = m.path[0].z;
+                    if (Math.hypot(m.x - steerX, m.z - steerZ) < 0.75) {
+                        m.path.shift();
+                        if (m.path.length > 0) {
+                            steerX = m.path[0].x;
+                            steerZ = m.path[0].z;
+                        }
+                    }
+                }
+
+                const dx = steerX - m.x;
+                const dz = steerZ - m.z;
+                const dist = Math.hypot(dx, dz);
+                if (dist > 0.05) {
+                    const step = m.currentSpeed * dt;
+                    const vx = (dx / dist) * step;
+                    const vz = (dz / dist) * step;
+                    const mRad = 0.56;
+
+                    if (this.canMoveTo(m.x + vx, m.z, mRad)) {
+                        m.x += vx;
+                    } else if (this.canMoveTo(m.x, m.z + (vz >= 0 ? step : -step), mRad)) {
+                        m.z += vz >= 0 ? step : -step;
+                    }
+
+                    if (this.canMoveTo(m.x, m.z + vz, mRad)) {
+                        m.z += vz;
+                    } else if (this.canMoveTo(m.x + (vx >= 0 ? step : -step), m.z, mRad)) {
+                        m.x += vx >= 0 ? step : -step;
+                    }
+
+                    // Snap to nearest open grid center if ever wedged
+                    if (!this.canMoveTo(m.x, m.z, 0.35)) {
+                        const safeCell = this.worldToGrid(m.x, m.z);
+                        m.x = safeCell.gx - this.gridOffset + 0.5;
+                        m.z = safeCell.gz - this.gridOffset + 0.5;
+                        m.path = [];
+                    }
+
+                    const targetYaw = Math.atan2(dx, dz);
+                    m.yaw = targetYaw;
+                }
+
+                // Scuttling crawler limb & twitching head animation
+                m.animTimer += dt * (m.canSeePlayer ? 16 : 9);
+                if (m.mesh) {
+                    m.mesh.position.set(m.x, Math.abs(Math.sin(m.animTimer)) * 0.08, m.z);
+                    m.mesh.rotation.y = m.yaw;
+                }
+                if (m.limbs) {
+                    for (let i = 0; i < m.limbs.length; i++) {
+                        const phase = i % 2 === 0 ? 0 : Math.PI;
+                        m.limbs[i].rotation.x = Math.sin(m.animTimer + phase) * 0.55;
+                    }
+                }
+                if (m.headGroup) {
+                    m.twitchTimer -= dt;
+                    if (m.twitchTimer <= 0) {
+                        m.headGroup.rotation.z = (Math.random() - 0.5) * 0.45;
+                        m.twitchTimer = 0.14 + Math.random() * 0.35;
+                    }
+                }
+
+                // Monster footsteps & proximity growls
+                this.monsterStepTimer -= dt;
+                if (this.monsterStepTimer <= 0) {
+                    this.audio.playMonsterStep(distToPlayer);
+                    this.monsterStepTimer = m.canSeePlayer ? 0.24 : 0.46;
+                }
+
+                this.growlTimer -= dt;
+                if (this.growlTimer <= 0 && distToPlayer < 16) {
+                    this.audio.playGrowl(distToPlayer);
+                    this.growlTimer = 3.2 + Math.random() * 2.5;
+                }
+
+                // Catch check (only when player is NOT safely hiding and Owner God Mode is off)
+                if (!p.isHiding && !this.ownerPowers.godMode && distToPlayer < 1.55) {
+                    this.triggerJumpscare();
+                }
+            }
+
+            updateAtmosphere(dt) {
+                const p = this.player;
+                const distToMonster = Math.hypot(p.x - this.monster.x, p.z - this.monster.z);
+
+                // Grandfather clock pendulum & tick
+                if (this.pendulumMesh) {
+                    this.pendulumMesh.rotation.z = Math.sin(this.elapsedTime * 3.14) * 0.35;
+                }
+                this.clockTickTimer -= dt;
+                if (this.clockTickTimer <= 0) {
+                    const clockDist = Math.hypot(p.x - (-3.7), p.z - 13.5);
+                    this.audio.playClockTick(clockDist);
+                    this.clockTickTimer = 1.0;
+                }
+
+                // Parlor TV Static hum
+                this.tvStaticTimer -= dt;
+                if (this.tvStaticTimer <= 0) {
+                    const tvDist = Math.hypot(p.x - (-9.5), p.z - 12.5);
+                    this.audio.playTvStatic(tvDist);
+                    this.tvStaticTimer = 0.18;
+                }
+
+                // Accelerating Heartbeat when monster is close or chasing
+                const danger = this.monster.canSeePlayer ? 1.0 : Math.max(0, 1 - distToMonster / 15);
+                if (danger > 0.1) {
+                    this.heartbeatTimer -= dt;
+                    if (this.heartbeatTimer <= 0) {
+                        this.audio.playHeartbeat(danger);
+                        this.heartbeatTimer = Math.max(0.32, 0.95 - danger * 0.58);
+                    }
+                }
+
+                // Heavy breathing when exhausted or hiding nearby
+                if (p.stamina < 25 || (p.isHiding && distToMonster < 12)) {
+                    this.breathTimer -= dt;
+                    if (this.breathTimer <= 0) {
+                        this.audio.playBreathing(p.isHiding);
+                        this.breathTimer = 1.6;
+                    }
+                }
+
+                // Random eerie creaks & ghostly whispers
+                this.ambientEventTimer -= dt;
+                if (this.ambientEventTimer <= 0) {
+                    if (Math.random() < 0.5) {
+                        this.audio.playCreak();
+                    } else {
+                        this.audio.playWhisper();
+                        const glitch = document.getElementById('sanity-glitch');
+                        glitch.style.opacity = '0.45';
+                        setTimeout(() => { glitch.style.opacity = '0'; }, 140);
+                    }
+                    this.ambientEventTimer = 7 + Math.random() * 8;
+                }
+            }
+
+            updateHUD() {
+                const p = this.player;
+                const objEl = document.getElementById('objective-text');
+                const lightBadge = document.getElementById('squid-light-badge');
+                if (p.stage === 0) {
+                    if (lightBadge) lightBadge.classList.add('hidden');
+                    const pad = this.activeHomePlatform;
+                    if (pad) {
+                        if ((this.homeOnPadCount || 1) >= pad.cap) {
+                            objEl.textContent = `[${pad.label} PAD] FULL (${this.homeOnPadCount}/${pad.cap}) // STARTING IN ${Math.ceil(this.homePlatformTimer)}s!`;
+                        } else {
+                            objEl.textContent = `[${pad.label} PAD] WAITING FOR FRIENDS (${this.homeOnPadCount || 1}/${pad.cap} PLAYERS ON PAD)`;
+                        }
+                    } else {
+                        objEl.textContent = `HOME HUB (ROOM: ${this.mp.roomCode}) // STEP ON 1P, 2P, 3P, 4P, OR 5P PLATFORM!`;
+                    }
+                } else if (p.stage === 6) {
+                    if (lightBadge) lightBadge.classList.add('hidden');
+                    objEl.textContent = `FINAL STAGE 6: CROWN CAPTURE (${Math.round(this.stage6Charge || 0)}%) — STAND ON GOLD PAD!`;
+                } else if (p.stage === 5) {
+                    if (lightBadge) lightBadge.classList.add('hidden');
+                    objEl.textContent = 'STAGE 5: LASER VAULT — JUMP [SPACE] & DODGE LASERS TO REACH GOLD GATE!';
+                } else if (p.stage === 4) {
+                    if (lightBadge) lightBadge.classList.add('hidden');
+                    objEl.textContent = 'STAGE 4 (SQUID GAME): JUMP [SPACE] ACROSS SAFE GLASS TILES!';
+                } else if (p.stage === 3 && this.squidState) {
+                    if (lightBadge) {
+                        lightBadge.classList.remove('hidden');
+                        if (this.squidState.isRedLight) {
+                            lightBadge.textContent = '🛑 RED LIGHT — FREEZE!';
+                            lightBadge.className = 'px-4 py-1.5 rounded-lg text-sm font-bold tracking-widest border-2 shadow-lg bg-red-950 border-red-500 text-red-200';
+                        } else {
+                            lightBadge.textContent = '🟢 GREEN LIGHT — RUN!';
+                            lightBadge.className = 'px-4 py-1.5 rounded-lg text-sm font-bold tracking-widest border-2 shadow-lg bg-emerald-950 border-emerald-500 text-emerald-200';
+                        }
+                    }
+                    objEl.textContent = 'STAGE 3 (SQUID GAME): CROSS THE RED LINE — DO NOT MOVE ON RED LIGHT!';
+                } else if (p.stage === 2) {
+                    if (lightBadge) lightBadge.classList.add('hidden');
+                    objEl.textContent = p.inWater
+                        ? 'STAGE 2: IN WATER!! JUMP BACK ONTO A PLATFORM!'
+                        : 'STAGE 2: JUMP [SPACE] ACROSS PLATFORMS TO THE STAGE 3 GATE!';
+                } else if (p.doorUnlocked) {
+                    if (lightBadge) lightBadge.classList.add('hidden');
+                    objEl.textContent = `${this.chapterConfig.name} // OPEN FRONT DOOR TO ENTER STAGE 2!`;
+                } else {
+                    if (lightBadge) lightBadge.classList.add('hidden');
+                    const bStatus = p.breakerFlipped ? 'ON' : 'OFF';
+                    const kStatus = p.keypadSolved ? 'OK' : 'LOCKED';
+                    objEl.textContent = `STAGE 1 MANSION // CELLS: ${p.installedBatteries}/4 | BREAKER: ${bStatus} | PIN: ${kStatus}`;
+                }
+
+                document.getElementById('battery-pct').textContent = `${Math.round(p.battery)}%`;
+                document.getElementById('battery-bar').style.width = `${p.battery}%`;
+                document.getElementById('stamina-pct').textContent = `${Math.round(p.stamina)}%`;
+                document.getElementById('stamina-bar').style.width = `${p.stamina}%`;
+
+                document.getElementById('inv-cells').textContent = `${p.carriedBatteries} / 4`;
+                document.getElementById('box-cells').textContent = `${p.installedBatteries} / 4`;
+                document.getElementById('inv-light').textContent = p.hasMagLight ? 'MAG+' : 'STD';
+
+                const chaseBadge = document.getElementById('chase-badge');
+                const hidingBadge = document.getElementById('hiding-badge');
+                if (p.isHiding) {
+                    hidingBadge.classList.remove('hidden');
+                    chaseBadge.classList.add('hidden');
+                } else {
+                    hidingBadge.classList.add('hidden');
+                    if (this.monster.canSeePlayer && p.stage === 1) {
+                        chaseBadge.classList.remove('hidden');
+                    } else {
+                        chaseBadge.classList.add('hidden');
+                    }
+                }
+
+                // Context Interaction Prompt
+                const promptEl = document.getElementById('interact-prompt');
+                if (p.isHiding) {
+                    promptEl.textContent = '[E] EXIT HIDING SPOT';
+                    promptEl.classList.remove('hidden');
+                } else {
+                    let promptText = null;
+                    for (let i = 0; i < this.interactables.length; i++) {
+                        const item = this.interactables[i];
+                        if (Math.hypot(p.x - item.x, p.z - item.z) <= item.radius) {
+                            promptText = item.getPrompt();
+                            break;
+                        }
+                    }
+                    if (promptText) {
+                        promptEl.textContent = promptText;
+                        promptEl.classList.remove('hidden');
+                    } else {
+                        promptEl.classList.add('hidden');
+                    }
+                }
+
+                const bloodEl = document.getElementById('blood-vignette');
+                if (p.stage === 2) {
+                    bloodEl.style.opacity = p.inWater ? '0.88' : '0';
+                } else if (p.stage === 3 && this.squidState) {
+                    bloodEl.style.opacity = this.squidState.isRedLight ? '0.55' : '0';
+                } else if (p.stage === 4) {
+                    bloodEl.style.opacity = '0';
+                }
+            }
+
+            triggerJumpscare() {
+                if (this.state === 'JUMPSCARE' || this.state === 'GAMEOVER') return;
+                this.state = 'JUMPSCARE';
+                this.audio.playJumpscare();
+
+                try {
+                    if (document.pointerLockElement) document.exitPointerLock();
+                } catch (e) {}
+
+                const overlay = document.getElementById('jumpscare-overlay');
+                const flash = document.getElementById('jumpscare-flash');
+                overlay.classList.remove('hidden');
+                overlay.classList.add('flex');
+
+                let flashes = 0;
+                const strobe = setInterval(() => {
+                    flashes++;
+                    flash.style.backgroundColor = flashes % 2 === 0 ? 'rgba(220, 38, 38, 0.72)' : 'rgba(255, 255, 255, 0.55)';
+                    if (flashes > 14) {
+                        clearInterval(strobe);
+                        overlay.classList.add('hidden');
+                        overlay.classList.remove('flex');
+                        this.triggerGameOver();
+                    }
+                }, 65);
+            }
+
+            triggerGameOver() {
+                this.state = 'GAMEOVER';
+                document.getElementById('hud').classList.add('hidden');
+                document.getElementById('gameover-screen').classList.remove('hidden');
+                document.getElementById('gameover-screen').classList.add('flex');
+                document.getElementById('death-reason').textContent =
+                    `The colossal crawler caught you in ${this.chapterConfig.name} after ${Math.floor(this.elapsedTime)}s.`;
+            }
+
+            triggerVictory() {
+                this.state = 'VICTORY';
+                try {
+                    if (document.pointerLockElement) document.exitPointerLock();
+                } catch (e) {}
+
+                document.getElementById('hud').classList.add('hidden');
+                document.getElementById('victory-screen').classList.remove('hidden');
+                document.getElementById('victory-screen').classList.add('flex');
+
+                const mins = Math.floor(this.elapsedTime / 60);
+                const secs = Math.floor(this.elapsedTime % 60);
+                document.getElementById('victory-title').textContent = `${this.chapterConfig.name} CLEARED!`;
+                document.getElementById('victory-desc').textContent =
+                    'You escaped the Giant Mansion, survived the Flooded Platforms, beat Red Light Green Light, and crossed the Glass Bridge!';
+                document.getElementById('escape-stats').textContent =
+                    `SURVIVAL TIME: ${mins}m ${secs}s // COOLING PROFILE: ${this.targetFps} FPS`;
+
+                const nextBtn = document.getElementById('next-chapter-btn');
+                if (this.chapter < 3) {
+                    nextBtn.classList.remove('hidden');
+                    nextBtn.textContent = `CONTINUE TO CHAPTER ${this.chapter + 1}`;
+                } else {
+                    nextBtn.classList.add('hidden');
+                }
+            }
+
+            startGame() {
+                try {
+                    if (this.audio && typeof this.audio.init === 'function') {
+                        this.audio.init();
+                    }
+                } catch (e) {}
+
+                document.getElementById('title-screen').classList.add('hidden');
+                document.getElementById('pause-screen').classList.add('hidden');
+                document.getElementById('pause-screen').classList.remove('flex');
+                document.getElementById('gameover-screen').classList.add('hidden');
+                document.getElementById('gameover-screen').classList.remove('flex');
+                document.getElementById('victory-screen').classList.add('hidden');
+                document.getElementById('victory-screen').classList.remove('flex');
+                document.getElementById('hide-vignette').style.opacity = '0';
+                document.getElementById('blood-vignette').style.opacity = '0';
+
+                const hud = document.getElementById('hud');
+                hud.classList.remove('hidden');
+                hud.classList.add('flex');
+
+                this.elapsedTime = 0;
+                this.resetState();
+                this.buildHouse();
+                this.buildNavGrid();
+                this.buildMonster();
+
+                // Apply Name & Join Multiplayer Room
+                const nameInput = document.getElementById('player-name-input');
+                const roomInput = document.getElementById('room-code-input');
+                const mpCheck = document.getElementById('mp-enable-checkbox');
+                this.playerName = this.isOwner ? 'zoke' : ((nameInput && nameInput.value.trim()) || 'Survivor');
+                this.mp.joinRoom(roomInput ? roomInput.value : 'ELM414', mpCheck ? mpCheck.checked : true);
+
+                this.state = 'PLAYING';
+                this.enterStage0HomeHub();
+                this.showSubtitle(`Welcome to the Multiplayer Home Hub! Step onto the Green Platform to start with friends!`, 4500);
+
+                this.requestLockSafe();
+            }
+
+            requestLockSafe() {
+                try {
+                    if (this.canvas && this.canvas.requestPointerLock && document.pointerLockElement !== this.canvas) {
+                        const promise = this.canvas.requestPointerLock();
+                        if (promise && typeof promise.catch === 'function') {
+                            promise.catch(() => {});
+                        }
+                    }
+                } catch (e) {}
+            }
+
+            loginOwner(username, password) {
+                if (username.trim().toLowerCase() === 'zoke' && password === 'zoke2211') {
+                    this.isOwner = true;
+                    this.playerName = 'zoke';
+                    const nameInput = document.getElementById('player-name-input');
+                    if (nameInput) nameInput.value = 'zoke';
+                    document.getElementById('open-owner-login-btn').textContent = '👑 OWNER: ZOKE';
+                    document.getElementById('owner-hud-badge').classList.remove('hidden');
+                    document.getElementById('owner-panel-btn').classList.remove('hidden');
+                    document.getElementById('owner-login-modal').classList.add('hidden');
+                    document.getElementById('owner-login-modal').classList.remove('flex');
+                    this.audio.playPickup();
+                    this.showSubtitle('👑 Owner Account Verified! Welcome, zoke.', 3200);
+                } else {
+                    this.audio.playStinger();
+                    document.getElementById('owner-login-msg').textContent = 'Invalid owner username or password.';
+                }
+            }
+
+            toggleOwnerPanel() {
+                if (!this.isOwner) return;
+                const modal = document.getElementById('owner-admin-modal');
+                if (modal.classList.contains('hidden')) {
+                    modal.classList.remove('hidden');
+                    modal.classList.add('flex');
+                    try {
+                        if (document.pointerLockElement) document.exitPointerLock();
+                    } catch (e) {}
+                } else {
+                    modal.classList.add('hidden');
+                    modal.classList.remove('flex');
+                }
+            }
+
+            togglePause() {
+                if (this.state === 'PLAYING') {
+                    this.state = 'PAUSED';
+                    document.getElementById('pause-screen').classList.remove('hidden');
+                    document.getElementById('pause-screen').classList.add('flex');
+                    try {
+                        if (document.pointerLockElement) document.exitPointerLock();
+                    } catch (e) {}
+                } else if (this.state === 'PAUSED') {
+                    this.state = 'PLAYING';
+                    this.lastStepTime = performance.now();
+                    document.getElementById('pause-screen').classList.add('hidden');
+                    document.getElementById('pause-screen').classList.remove('flex');
+                    this.requestLockSafe();
+                }
+            }
+
+            bindEvents() {
+                document.getElementById('start-btn').addEventListener('click', () => this.startGame());
+                document.getElementById('pause-btn').addEventListener('click', () => this.togglePause());
+                document.getElementById('resume-btn').addEventListener('click', () => this.togglePause());
+                document.getElementById('restart-pause-btn').addEventListener('click', () => this.startGame());
+                document.getElementById('retry-btn').addEventListener('click', () => this.startGame());
+                document.getElementById('play-again-btn').addEventListener('click', () => this.startGame());
+                document.getElementById('next-chapter-btn').addEventListener('click', () => {
+                    this.chapter = Math.min(3, this.chapter + 1);
+                    this.startGame();
+                });
+
+                // Owner Account Login & Admin Panel Controls
+                document.getElementById('open-owner-login-btn').addEventListener('click', () => {
+                    if (this.isOwner) {
+                        this.showSubtitle('Already signed in as Owner (zoke)!', 2000);
+                        return;
+                    }
+                    document.getElementById('owner-login-msg').textContent = '';
+                    document.getElementById('owner-login-modal').classList.remove('hidden');
+                    document.getElementById('owner-login-modal').classList.add('flex');
+                });
+                document.getElementById('owner-cancel-btn').addEventListener('click', () => {
+                    document.getElementById('owner-login-modal').classList.add('hidden');
+                    document.getElementById('owner-login-modal').classList.remove('flex');
+                });
+                document.getElementById('owner-submit-btn').addEventListener('click', () => {
+                    this.loginOwner(
+                        document.getElementById('owner-user-input').value,
+                        document.getElementById('owner-pass-input').value
+                    );
+                });
+                document.getElementById('owner-panel-btn').addEventListener('click', () => this.toggleOwnerPanel());
+                document.getElementById('close-owner-panel').addEventListener('click', () => this.toggleOwnerPanel());
+
+                document.getElementById('own-godmode').addEventListener('click', (e) => {
+                    this.ownerPowers.godMode = !this.ownerPowers.godMode;
+                    e.target.textContent = `GOD MODE: ${this.ownerPowers.godMode ? 'ON' : 'OFF'}`;
+                    this.audio.playClick();
+                });
+                document.getElementById('own-speed').addEventListener('click', (e) => {
+                    this.ownerPowers.superSpeed = !this.ownerPowers.superSpeed;
+                    e.target.textContent = `SUPER SPEED: ${this.ownerPowers.superSpeed ? 'ON' : 'OFF'}`;
+                    this.audio.playClick();
+                });
+                document.getElementById('own-freeze').addEventListener('click', (e) => {
+                    this.ownerPowers.freezeMonster = !this.ownerPowers.freezeMonster;
+                    e.target.textContent = `FREEZE MONSTER: ${this.ownerPowers.freezeMonster ? 'ON' : 'OFF'}`;
+                    this.mp.pushRoomUpdate({ monsterFrozen: this.ownerPowers.freezeMonster });
+                    this.audio.playClick();
+                });
+                document.getElementById('own-battery').addEventListener('click', () => {
+                    this.player.battery = 100;
+                    this.player.stamina = 100;
+                    this.player.hasMagLight = true;
+                    this.player.flashlightOn = true;
+                    this.audio.playPickup();
+                    this.showSubtitle('👑 Owner Power: Max Mag-Light & Stamina restored!', 2200);
+                });
+
+                document.querySelectorAll('.own-warp-btn').forEach((btn) => {
+                    btn.addEventListener('click', () => {
+                        const stageNum = parseInt(btn.dataset.warp, 10);
+                        this.warpToStage(stageNum);
+                        this.toggleOwnerPanel();
+                    });
+                });
+
+                document.getElementById('own-unlock-door').addEventListener('click', () => {
+                    this.toggleOwnerPanel();
+                    this.triggerVictory();
+                });
+
+                // Chapter selector buttons (if present)
+                [1, 2, 3].forEach((c) => {
+                    const chapBtn = document.getElementById(`chap-${c}`);
+                    if (!chapBtn) return;
+                    chapBtn.addEventListener('click', () => {
+                        this.chapter = c;
+                        document.querySelectorAll('.chap-btn').forEach((btn) => {
+                            btn.className = 'chap-btn interactive-btn py-2 px-2 rounded-lg border border-zinc-700 bg-zinc-900 text-zinc-300';
+                        });
+                        chapBtn.className = 'chap-btn interactive-btn py-2 px-2 rounded-lg border border-red-500 bg-red-950/60 text-red-200 font-bold';
+                    });
+                });
+
+                document.getElementById('join-friend-btn').addEventListener('click', () => {
+                    const roomInput = document.getElementById('room-code-input');
+                    const code = (roomInput && roomInput.value.trim().toUpperCase()) || 'ELM414';
+                    if (roomInput) roomInput.value = code;
+                    document.getElementById('mp-enable-checkbox').checked = true;
+                    this.startGame();
+                });
+
+                document.getElementById('copy-invite-btn').addEventListener('click', () => {
+                    const roomInput = document.getElementById('room-code-input');
+                    const code = (roomInput && roomInput.value.trim().toUpperCase()) || 'ELM414';
+                    if (roomInput) roomInput.value = code;
+                    const url = new URL(window.location.href);
+                    url.searchParams.set('room', code);
+                    const inviteText = url.toString();
+
+                    const tempInput = document.createElement('input');
+                    tempInput.value = inviteText;
+                    document.body.appendChild(tempInput);
+                    tempInput.select();
+                    try { document.execCommand('copy'); } catch (e) {}
+                    document.body.removeChild(tempInput);
+
+                    const btn = document.getElementById('copy-invite-btn');
+                    btn.textContent = `✓ COPIED (${code})`;
+                    setTimeout(() => { btn.textContent = '📋 COPY INVITE LINK'; }, 2500);
+                    this.audio.playPickup();
+                });
+
+                document.getElementById('own-announce-btn').addEventListener('click', () => {
+                    const msg = document.getElementById('own-announce-input').value.trim();
+                    if (!msg) return;
+                    document.getElementById('own-announce-input').value = '';
+                    this.showSubtitle(`👑 [OWNER ZOKE]: ${msg}`, 4200);
+                    this.mp.pushRoomUpdate({ announcement: msg, announceId: Date.now() });
+                    this.audio.playPickup();
+                });
+
+                // Chromebook FPS profile buttons
+                [24, 30, 45].forEach((fps) => {
+                    document.getElementById(`fps-${fps}`).addEventListener('click', () => {
+                        this.targetFps = fps;
+                        this.applyEcoResolution();
+                        document.querySelectorAll('.eco-btn').forEach((btn) => {
+                            btn.className = 'eco-btn interactive-btn py-2 px-2 rounded-lg border border-zinc-700 bg-zinc-900 text-zinc-300';
+                        });
+                        const active = document.getElementById(`fps-${fps}`);
+                        active.className = 'eco-btn interactive-btn py-2 px-2 rounded-lg border border-emerald-500 bg-emerald-950/60 text-emerald-200 font-bold';
+                    });
+                });
+
+                // Keypad buttons
+                document.querySelectorAll('.kp-digit').forEach((btn) => {
+                    btn.addEventListener('click', () => this.pressKeypadDigit(btn.dataset.digit));
+                });
+                document.getElementById('kp-clear').addEventListener('click', () => {
+                    this.enteredPin = '';
+                    document.getElementById('keypad-display').textContent = '----';
+                    this.audio.playClick();
+                });
+                document.getElementById('kp-close').addEventListener('click', () => this.closeKeypad());
+
+                // Keyboard Controls
+                window.addEventListener('keydown', (e) => {
+                    if (e.code === 'Space' && this.state === 'PLAYING') {
+                        e.preventDefault();
+                    }
+                    this.keys[e.code] = true;
+                    if (this.state === 'KEYPAD') {
+                        if (e.key >= '0' && e.key <= '9') this.pressKeypadDigit(e.key);
+                        if (e.code === 'Escape') this.closeKeypad();
+                        return;
+                    }
+                    if (e.code === 'KeyP') {
+                        if (this.state === 'PLAYING' || this.state === 'PAUSED') this.togglePause();
+                    } else if (e.code === 'KeyO' && this.isOwner && this.state === 'PLAYING') {
+                        this.toggleOwnerPanel();
+                    } else if (e.code === 'KeyE' && this.state === 'PLAYING') {
+                        this.handleInteract();
+                    } else if (e.code === 'KeyF' && this.state === 'PLAYING') {
+                        if (this.player.battery > 2) {
+                            this.player.flashlightOn = !this.player.flashlightOn;
+                            this.audio.playClick();
+                        }
+                    }
+                });
+                window.addEventListener('keyup', (e) => {
+                    this.keys[e.code] = false;
+                });
+
+                // Mouse look (Pointer Lock + Click-and-Drag fallback)
+                this.canvas.addEventListener('mousedown', (e) => {
+                    if (this.state !== 'PLAYING') return;
+                    this.isDraggingLook = true;
+                    this.lastTouchX = e.clientX;
+                    this.lastTouchY = e.clientY;
+                    this.requestLockSafe();
+                });
+                window.addEventListener('mouseup', () => {
+                    this.isDraggingLook = false;
+                });
+                window.addEventListener('mousemove', (e) => {
+                    if (this.state !== 'PLAYING') return;
+                    if (document.pointerLockElement === this.canvas) {
+                        this.player.yaw -= e.movementX * 0.0024;
+                        this.player.pitch = Math.max(-1.15, Math.min(1.15, this.player.pitch - e.movementY * 0.0022));
+                    } else if (this.isDraggingLook) {
+                        this.player.yaw -= (e.clientX - this.lastTouchX) * 0.0045;
+                        this.player.pitch = Math.max(-1.15, Math.min(1.15, this.player.pitch - (e.clientY - this.lastTouchY) * 0.0038));
+                        this.lastTouchX = e.clientX;
+                        this.lastTouchY = e.clientY;
+                    }
+                });
+
+                // Touch controls for mobile / Chromebook touchscreen
+                document.querySelectorAll('.touch-btn').forEach((btn) => {
+                    const code = btn.dataset.key;
+                    btn.addEventListener('touchstart', (e) => {
+                        e.preventDefault();
+                        this.keys[code] = true;
+                    }, { passive: false });
+                    btn.addEventListener('touchend', (e) => {
+                        e.preventDefault();
+                        this.keys[code] = false;
+                    }, { passive: false });
+                });
+                document.getElementById('touch-interact').addEventListener('click', () => this.handleInteract());
+                document.getElementById('touch-light').addEventListener('click', () => {
+                    if (this.state === 'PLAYING' && this.player.battery > 2) {
+                        this.player.flashlightOn = !this.player.flashlightOn;
+                        this.audio.playClick();
+                    }
+                });
+
+                this.canvas.addEventListener('touchstart', (e) => {
+                    if (e.touches.length > 0) {
+                        this.lastTouchX = e.touches[0].clientX;
+                        this.lastTouchY = e.touches[0].clientY;
+                    }
+                }, { passive: true });
+                this.canvas.addEventListener('touchmove', (e) => {
+                    if (this.state !== 'PLAYING' || e.touches.length === 0) return;
+                    const tx = e.touches[0].clientX;
+                    const ty = e.touches[0].clientY;
+                    this.player.yaw -= (tx - this.lastTouchX) * 0.0055;
+                    this.player.pitch = Math.max(-1.15, Math.min(1.15, this.player.pitch - (ty - this.lastTouchY) * 0.0045));
+                    this.lastTouchX = tx;
+                    this.lastTouchY = ty;
+                }, { passive: true });
+
+                window.addEventListener('resize', () => {
+                    this.camera.aspect = window.innerWidth / window.innerHeight;
+                    this.camera.updateProjectionMatrix();
+                });
+            }
+
+            loop(now) {
+                requestAnimationFrame(this.loop);
+                const elapsed = now - this.lastRenderTime;
+                if (elapsed < this.frameInterval) return;
+
+                this.lastRenderTime = now - (elapsed % this.frameInterval);
+                const dt = Math.min(0.1, (now - this.lastStepTime) / 1000);
+                this.lastStepTime = now;
+
+                if (this.state === 'PLAYING') {
+                    this.elapsedTime += dt;
+                    this.updatePlayer(dt);
+                    this.mp.tick(dt);
+                    if (this.player.stage === 0) {
+                        this.updateStage0HomeHub(dt);
+                    } else if (this.player.stage === 2) {
+                        this.updateStage2(dt);
+                    } else if (this.player.stage === 3) {
+                        this.updateStage3(dt);
+                    } else if (this.player.stage === 4) {
+                        this.updateStage4(dt);
+                    } else if (this.player.stage === 5) {
+                        this.updateStage5(dt);
+                    } else if (this.player.stage === 6) {
+                        this.updateStage6(dt);
+                    } else {
+                        this.updateMonster(dt);
+                        this.updateAtmosphere(dt);
+                    }
+                    this.updateHUD();
+                    this.renderer.render(this.scene, this.camera);
+                } else if (this.state === 'TITLE' || this.state === 'KEYPAD') {
+                    this.renderer.render(this.scene, this.camera);
+                }
+            }
+
+            warpToStage(stageNum) {
+                this.player.stage = 0; // Reset guard so target stage builder always runs cleanly
+                if (stageNum === 0) {
+                    this.enterStage0HomeHub();
+                } else if (stageNum === 1) {
+                    this.enterStage1Mansion();
+                } else if (stageNum === 2) {
+                    this.player.stage = 1;
+                    this.enterStage2DontSplash();
+                } else if (stageNum === 3) {
+                    this.player.stage = 2;
+                    this.enterStage3RedLightGreenLight();
+                } else if (stageNum === 4) {
+                    this.player.stage = 3;
+                    this.enterStage4GlassBridge();
+                } else if (stageNum === 5) {
+                    this.player.stage = 4;
+                    this.enterStage5LaserMaze();
+                } else if (stageNum === 6) {
+                    this.player.stage = 5;
+                    this.enterStage6FinalArena();
+                }
+                this.showSubtitle(`👑 Owner Warped to Stage ${stageNum}!`, 2400);
+            }
+        }
+
+        window.onload = function () {
+            const params = new URLSearchParams(window.location.search);
+            const sharedRoom = params.get('room');
+            if (sharedRoom) {
+                const roomInput = document.getElementById('room-code-input');
+                if (roomInput) roomInput.value = sharedRoom.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10) || 'ELM414';
+            }
+            window.game = new ElmEcoHorror();
+        };
+    </script>
+</body>
+</html>
